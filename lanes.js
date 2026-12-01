@@ -19,8 +19,8 @@ module.exports = {
       blurb: 'The strategy process and annual planning, market analysis, scenarios and options, portfolio and corporate development, execution.' },
     { id: 'chief-transformation-officer', name: 'Chief Transformation Officer', short: 'Chief Transformation Officer', active: true, leveled: true, color: '--s-lime',
       blurb: 'The transformation office, value capture and tracking, cost transformation, turnarounds, change at scale.' },
-    { id: 'boardroom', name: 'Boardroom', short: 'Boardroom', active: false, leveled: true, color: '--s-lilac',
-      blurb: 'The capstone: eight quarters as CEO across every function, with cross-functional cases and role-plays.' }
+    { id: 'boardroom', name: 'Boardroom', short: 'Boardroom', active: true, leveled: true, color: '--s-lilac',
+      blurb: "The board's view: ten multi-step director cases in the style of a board certification exam, then the capstone, eight quarters as CEO across every function." }
   ],
   // Built sections, by lane. Section ids are link ids (lane-section) and never change once published. Phase 1 outline
   // approved Nov 30 (claude/corner-office-phase1-proposal.md).
@@ -62,14 +62,18 @@ module.exports = {
       // Phase 4a (Phase 4 outline approved Dec 1): this lane's Craft packets and role-plays.
       { id: 'cases', title: 'Craft packets', kind: 'Craft packets', phase: 4 },
       { id: 'role-plays', title: 'Role-plays', kind: 'Role-plays', phase: 4 }
+    ],
+    // Phase 4b (Phase 4 outline approved Dec 1, decision 3A): ten original multi-step director cases about Larkfield's board,
+    // two per NACD competency group, with untimed practice and a timed run at NACD's pace. Content in content/cases/*.js.
+    'boardroom': [
+      { id: 'director-cases', title: 'Director cases', kind: 'Director cases', route: '#cases-boardroom', phase: 4 }
     ]
   },
   // Planned topics shown on a lane screen until they are built. Text only: no link ids. From the plan's lanes and phases
   // (Read, claude/general-management-app-plan.md).
   planned: {
     'boardroom': [
-      { title: 'Boardroom capstone: eight quarters as CEO', kind: 'Simulation', phase: 4 },
-      { title: 'Board-style multi-step cases; Craft packets and role-plays', kind: 'Practice', phase: 4 }
+      { title: 'Boardroom capstone: eight quarters as CEO', kind: 'Simulation', phase: 4 }
     ]
   },
   exam: {}

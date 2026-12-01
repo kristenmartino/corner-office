@@ -52,6 +52,14 @@ General management study app: the CEO, President and General Manager chair, with
 - Validated by study-kit's `loadCraft` and `validateSims` (wiring ported from Bench Strength).
 - Blind check record: `docs/blind-check-phase4a.md`.
 
+## Content (Phase 4b, Draft): the NACD-style director cases
+- Same approved outline (decision 3A): ten original multi-step cases about Larkfield's board, two per NACD domain group, three or four steps each. The Boardroom lane opens with section `boardroom-director-cases` (route `#cases-boardroom`); each case practises at `#case-cxb-N`; a timed run takes all ten in 94 minutes (NACD's 150 minutes for 16 cases, scaled). No pass mark is set.
+- Files `content/cases/role.js`, `committees.js`, `ceo.js`, `oversight.js`, `emerging.js` (`{ domain, title, sources, cases }`; each step `[stem, right, [three wrong], why, [three why-nots], sources, lessons]`). Ids CXB-1..10 and steps CXB-n.k (prefix `case: 'CXB'`). The build places right answers from a fixed 16-step cycle, enforces the answer-key rules per file, refuses stems that repeat a deck or another step, and requires "Study material, not legal advice." where a step cites a regulator or rule page. `CASECHECK=<file,...> node build.js` checks drafts.
+- Only NACD's public page was used (Part 2: 16 case studies in 150 minutes; five competency groups). Nothing from NACD's exam, handbook or syllabus is copied.
+- Larkfield is a Delaware corporation (CXB-8); Ruth Calloway is the independent chair (also in CXL-1).
+- Saved in `cases` (per-case results, the timed `run`, `last`).
+- Blind check record: `docs/blind-check-phase4b.md`.
+
 ## Build and test
 ```sh
 node build.js        # build/index.html
