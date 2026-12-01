@@ -17,7 +17,7 @@ module.exports = {
       blurb: 'The first 90 days, setting direction, capital allocation, the executive team, the board, running a P&L, investors and crises.' },
     { id: 'chief-strategy-officer', name: 'Chief Strategy Officer', short: 'Chief Strategy Officer', active: true, leveled: true, color: '--s-aqua',
       blurb: 'The strategy process and annual planning, market analysis, scenarios and options, portfolio and corporate development, execution.' },
-    { id: 'chief-transformation-officer', name: 'Chief Transformation Officer', short: 'Chief Transformation Officer', active: false, leveled: true, color: '--s-lime',
+    { id: 'chief-transformation-officer', name: 'Chief Transformation Officer', short: 'Chief Transformation Officer', active: true, leveled: true, color: '--s-lime',
       blurb: 'The transformation office, value capture and tracking, cost transformation, turnarounds, change at scale.' },
     { id: 'boardroom', name: 'Boardroom', short: 'Boardroom', active: false, leveled: true, color: '--s-lilac',
       blurb: 'The capstone: eight quarters as CEO across every function, with cross-functional cases and role-plays.' }
@@ -44,15 +44,20 @@ module.exports = {
       { id: 'portfolio', title: 'Portfolio strategy and corporate development', kind: 'Deck', deck: 'pcd1', phase: 3 },
       { id: 'execution', title: 'Strategy execution and OKRs', kind: 'Deck', deck: 'exe1', phase: 3 },
       { id: 'chair', title: 'The Chief Strategy Officer chair', kind: 'Deck', deck: 'cso1', phase: 3 }
+    ],
+    'chief-transformation-officer': [
+      // Phase 3b (same approved outline).
+      { id: 'office', title: 'The transformation office', kind: 'Deck', deck: 'tfo1', phase: 3 },
+      { id: 'value', title: 'Value capture and benefit tracking', kind: 'Deck', deck: 'vcp1', phase: 3 },
+      { id: 'value-sim', title: 'Transformation value tracking', kind: 'Simulation', route: '#run-cxn-2', phase: 3 },
+      { id: 'cost', title: 'Cost transformation', kind: 'Deck', deck: 'ctf1', phase: 3 },
+      { id: 'turnaround', title: 'Turnarounds', kind: 'Deck', deck: 'trn1', phase: 3 },
+      { id: 'chair', title: 'The Chief Transformation Officer chair', kind: 'Deck', deck: 'xto1', phase: 3 }
     ]
   },
   // Planned topics shown on a lane screen until they are built. Text only: no link ids. From the plan's lanes and phases
   // (Read, claude/general-management-app-plan.md).
   planned: {
-    'chief-transformation-officer': [
-      { title: 'The transformation office, value tracking, cost transformation, turnarounds, change at scale', kind: 'Decks', phase: 3 },
-      { title: 'Transformation value tracking', kind: 'Simulation', phase: 3 }
-    ],
     'boardroom': [
       { title: 'Boardroom capstone: eight quarters as CEO', kind: 'Simulation', phase: 4 },
       { title: 'Board-style multi-step cases; Craft packets and role-plays', kind: 'Practice', phase: 4 }

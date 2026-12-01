@@ -29,7 +29,7 @@ const bareAcronym = t => /\b(CDO|CRO|CPO|CCO|CSO|CTO)\b/.test(String(t).replace(
 // Link ids use the dash form only (#lane-chief-executive-officer, #stage-cx-1-1).
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const ORDER = 'chief-executive-officer,chief-strategy-officer,chief-transformation-officer,boardroom';
-const SIM_ROUTES = ['#run-cxn-1'];
+const SIM_ROUTES = ['#run-cxn-1', '#run-cxn-2'];
 for (const ln of L.lanes) {
   if (!ID.test(ln.id)) errors.push('lane ' + ln.id + ': bad id');
   claim(ln.id, 'lane'); laneIds.push(ln.id);
@@ -37,7 +37,7 @@ for (const ln of L.lanes) {
   for (const t of [ln.name, ln.short, ln.blurb]) if (bareAcronym(t)) errors.push('lane ' + ln.id + ': bare colliding acronym in "' + t + '"');
 }
 if (laneIds.join() !== ORDER) errors.push('lanes are ' + ORDER + ' in that order (got ' + laneIds.join() + ')');
-if (L.lanes.filter(l => l.active).map(l => l.id).join() !== 'chief-executive-officer,chief-strategy-officer') errors.push('Phase 1: the CEO and Chief Strategy Officer lanes are open');
+if (L.lanes.filter(l => l.active).map(l => l.id).join() !== 'chief-executive-officer,chief-strategy-officer,chief-transformation-officer') errors.push('Phase 3b: the CEO, Chief Strategy Officer and Chief Transformation Officer lanes are open');
 const levelIds = (L.levels || []).map(l => l.id);
 if (levelIds.join() !== 'director,vp,c-level') errors.push('levels are director, vp, c-level');
 const badLevels = v => !Array.isArray(v) || !v.length || v.some(x => levelIds.indexOf(x) === -1);
@@ -71,7 +71,9 @@ const BLOOM = ['Remember', 'Understand', 'Apply', 'Analyze', 'Evaluate', 'Create
 const F5 = { counts: [3, 3, 2, 2, 2], cards: 10 }, F4 = { counts: [3, 3, 2, 2], cards: 8 };
 // Phase 2 outline approved Nov 30 (claude/corner-office-phase2-proposal.md): dir1, pnl1, ivc1 four lessons; cpa1, xtm1, cbd1 five.
 // Phase 3 outline approved Nov 30 (claude/corner-office-phase3-proposal.md): 3a cmk1, scn1, exe1, cso1 four lessons; pcd1 five.
-const OUTLINE = { fnd1: F5, stp1: F5, dir1: F4, cpa1: F5, xtm1: F5, cbd1: F5, pnl1: F4, ivc1: F4, cmk1: F4, scn1: F4, pcd1: F5, exe1: F4, cso1: F4 };
+const OUTLINE = { fnd1: F5, stp1: F5, dir1: F4, cpa1: F5, xtm1: F5, cbd1: F5, pnl1: F4, ivc1: F4, cmk1: F4, scn1: F4, pcd1: F5, exe1: F4, cso1: F4,
+  // 3b: tfo1 and trn1 five lessons; vcp1, ctf1, xto1 four.
+  tfo1: F5, vcp1: F4, ctf1: F4, trn1: F5, xto1: F4 };
 const TIER = /\([^()]*\b(Read|Relayed|Inferred|Computed)\b[^()]*\)\s*$/;
 const words = s => String(s || '').trim().split(/\s+/).filter(Boolean).length;
 const outLink = k => { if (!OUT[k]) { errors.push('unknown outside link ' + k); return null; } return OUT[k]; };
@@ -252,6 +254,69 @@ const capital = (() => {
     ref: Object.keys(ref).map(k => { const r = ref[k]; return { k, plan: r.plan, value: r.value, ok: r.ok, broke: r.broke, score: scOf(r) }; }) });
 })();
 
+// ---- Transformation value tracking (CXN-2): engine math/transformation.js, checked against math/transformation.py above.
+// Every claim the briefing and debrief make is asserted here, and every number in their text comes from the engine.
+const TX = require('./math/transformation.js'), TXD = require('./data/transformation.json'), TXC = require('./content/transformation.js');
+claim(TXC.id, 'game'); GAMES.push(TXC.id);
+const transformation = (() => {
+  const w = 'transformation', R = mc.transformation, B = R.best, none = R.none, bp = B.plan, I = TXD.initiatives;
+  const ix = id => I.findIndex(x => x.id === id), PR = ix('pricing'), SH = ix('shared'), FP = ix('footprint');
+  const P = TX.PATHS.reduce((o, p, k) => (o[p] = k, o), {});
+  const scOf = r => TX.score(r, R.v0, R.vb), sc = r => scOf(r).toFixed(1);
+  const bestBy = (f, arr) => { const a = arr || R.vals; let b = -1; for (let i = 0; i < TX.COUNT; i++) { if (R.broke[i]) continue; if (f(TX.planOfIndex(i)) && (b < 0 || a[i] > a[b] + 1e-9)) b = i; } return b < 0 ? null : TX.play(TXD, TX.planOfIndex(b)); };
+  const alone = (i, k) => { const o = TX.one(TXD, I[i], k); return TXD.multiple * o.realized - o.cost; };
+  const near = (a, b) => Math.abs(a - b) < 1e-9;
+  if (I.length !== 6 || [PR, SH, FP].some(i => i < 0)) errors.push(w + ': six initiatives including pricing, shared and footprint');
+  if (R.ties !== 1) errors.push(w + ': the best plan should be unique (' + R.ties + ')');
+  if (!none.ok || scOf(none) !== 0 || none.plan.some(x => x !== P.S)) errors.push(w + ': stopping everything should stay within the caps and score 0');
+  // Lesson 1: the best plan's shape (continue the four strong ones, rescope pricing, stop shared at quarter 2).
+  const want = I.map((x, i) => i === PR ? P.RR : i === SH ? P.S : P.CC);
+  if (bp.join() !== want.join()) errors.push(w + ' lesson 1: the best plan should be ' + want.map(k => TX.PATHS[k]).join(' ') + ' (got ' + bp.map(k => TX.PATHS[k]).join(' ') + ')');
+  if (!near(B.value, TXD.multiple * B.realized - B.y1 - B.y2)) errors.push(w + ' lesson 1: value = multiple × realized − one-off');
+  // Lesson 2: the plan that looks best on booked savings rescopes footprint and restores pricing; it scores clearly lower.
+  const bk = bestBy(() => true, R.bvals), bkWant = I.map((x, i) => i === FP ? P.RR : i === PR ? P.RC : i === SH ? P.S : P.CC);
+  if (!bk || bk.plan.join() !== bkWant.join()) errors.push(w + ' lesson 2: the booked-view best should rescope footprint and restore pricing (got ' + (bk && bk.plan.map(k => TX.PATHS[k]).join(' ')) + ')');
+  if (!(bk && bk.bookedValue > B.bookedValue && scOf(bk) < 85)) errors.push(w + ' lesson 2: the booked-view best should look better on booked savings and score below 85');
+  const q2 = i => TX.rows(TXD, i, P.CC, 2)[1];
+  if (!(q2(SH).realized < 0.2 * q2(SH).booked && q2(PR).realized < 0.5 * q2(PR).booked)) errors.push(w + ' lesson 2: shared and pricing should show heavy leakage by quarter 2');
+  // Lesson 3: rescoping pricing beats continuing and stopping it, taken alone; the best plan that never rescopes scores lower.
+  const noRescope = bestBy(p => p.every(k => k === P.S || k === P.CC || k === P.CS));
+  const pricingFull = bestBy(p => p[PR] === P.CC);
+  if (!(alone(PR, P.RR) > alone(PR, P.CC) && alone(PR, P.RR) > alone(PR, P.S) && alone(PR, P.RR) > alone(PR, P.CR) && noRescope && noRescope.plan[PR] === P.S && scOf(noRescope) < 90 && pricingFull && scOf(pricingFull) < 90)) errors.push(w + ' lesson 3: rescoping pricing at quarter 2 should be its best path taken alone; the best plans that never rescope or keep pricing at full scope should stop pricing and score below 90');
+  // Lesson 4: stopping shared at quarter 2 is its best path; stopping at quarter 4 costs more and breaks year 1 with the best plan.
+  if (!TX.PATHS.every((p, k) => k === P.S || alone(SH, k) < alone(SH, P.S))) errors.push(w + ' lesson 4: stopping shared services at quarter 2 should be its best path');
+  const late = TX.play(TXD, bp.map((k, i) => i === SH ? P.CS : k)), cs = TX.one(TXD, I[SH], P.CS), s0 = TX.one(TXD, I[SH], P.S);
+  const lateExtra = cs.cost - s0.cost, lateKeep = TXD.multiple * (cs.realized - s0.realized), lateLoss = alone(SH, P.S) - alone(SH, P.CS);
+  if (!(late.broke === 1 && lateExtra > lateKeep && near(lateLoss, lateExtra - lateKeep))) errors.push(w + ' lesson 4: the late stop should cost more than it keeps and break year 1');
+  // Lesson 5: continuing everything breaks both caps and is worth less; the best plan that stops nothing scores lower.
+  const all = TX.play(TXD, I.map(() => P.CC)), stopsNone = p => p.every(k => k !== P.S && k !== P.CS && k !== P.RS);
+  let noStopN = 0, noStopOver = 0; for (let i = 0; i < TX.COUNT; i++) if (stopsNone(TX.planOfIndex(i))) { noStopN++; if (R.broke[i]) noStopOver++; }
+  const keepShared = bestBy(p => [P.CC, P.CR, P.RR, P.RC].indexOf(p[SH]) !== -1);
+  if (!(all.over[0] && all.over[1] && all.value < B.value && noStopN === Math.pow(4, 6) && noStopOver === noStopN && keepShared && scOf(keepShared) < 70)) errors.push(w + ' lesson 5: continuing everything should break both caps and be worth less; every plan that stops nothing should break a cap; keeping shared services running should score below 70');
+  // Digital operations books behind plan (the report shows it); every other initiative books its plan.
+  if (!(I.some(x => x.delivery < 1))) errors.push(w + ': one initiative should book behind plan');
+  const n2 = x => x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const m1 = x => (x < 0 ? '−' : '') + '$' + Math.abs(x).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + 'M';
+  const m2 = x => (x < 0 ? '−' : '') + '$' + n2(Math.abs(x)) + 'M';
+  const m0 = x => '$' + x.toLocaleString('en-US') + 'M', pct = x => Math.round(x * 1000) / 10 + '%', num = x => x.toLocaleString('en-US');
+  for (const [a, b] of [[lateExtra, 'late extra'], [B.cost, 'best cost'], [all.y1, 'all y1'], [all.y2, 'all y2'], [late.y1, 'late y1']]) if (!near(a * 10, Math.round(a * 10))) errors.push(w + ': ' + b + ' should be a whole tenth (' + a + ')');
+  const rR = TX.rescopedRate(TXD, I[PR]);
+  const V = { company: TXD.company, rsSavePct: pct(TXD.rescope.saving), rsCostPct: pct(TXD.rescope.cost), leakCutPct: pct(TXD.rescope.leakCut), fee: m0(TXD.restore.fee), lag: TXD.restore.lag === 1 ? 'one' : num(TXD.restore.lag),
+    keepPct: pct(TXD.keep), lim1: m0(TXD.limits[0]), lim2: m0(TXD.limits[1]), multiple: TXD.multiple, v0: m2(R.v0), nPlans: num(R.n), nOk: num(R.nOk),
+    bestRR: m2(B.realized), bestGross: m2(TXD.multiple * B.realized), bestCost: m1(B.cost), bestY1: m1(B.y1), bestY2: m1(B.y2), bestValue: m2(B.value),
+    shB2: m2(q2(SH).booked), shR2: m2(q2(SH).realized), prB2: m2(q2(PR).booked), prR2: m2(q2(PR).realized),
+    bkBooked: m2(bk.bookedValue), bestBooked: m2(B.bookedValue), bkValue: m2(bk.value), bkScore: sc(bk), bkGap: m2(bk.bookedValue - bk.value),
+    prRate: pct(I[PR].realization), prRateR: pct(rR), prPlanR: m1(I[PR].plan * TXD.rescope.saving), prRR: m2(alone(PR, P.RR)), prCC: m2(alone(PR, P.CC)), prS: m2(alone(PR, P.S)), noRescopeScore: sc(noRescope), pricingFullScore: sc(pricingFull),
+    shRate: pct(I[SH].realization), shS: m2(alone(SH, P.S)), shC12: m1(s0.cost), lateExtra: m1(lateExtra), lateKeep: m2(lateKeep), lateLoss: m2(lateLoss), lateY1: m1(late.y1), shRR: m2(alone(SH, P.RR)),
+    allY1: m1(all.y1), allY2: m1(all.y2), allValue: m2(all.value), noStopN: num(noStopN), keepSharedScore: sc(keepShared) };
+  const { out } = simText(TXC, V, w);
+  // Kristen's text rules: no contrast-by-negation phrasings in the sim's text.
+  for (const t of [out.blurb].concat(out.briefing, out.lesson)) if (/\b(rather than|instead of|in place of|instead)\b|\bnot\b[^.]*\bbut\b|\bless\b[^.]*\band more\b/i.test(t)) errors.push(w + ': banned contrast phrasing in: ' + t.slice(0, 70));
+  const ref = { best: B, booked: bk, pricingFull, noRescope, keepShared, late, all, none };
+  return Object.assign(out, { data: TXD, v0: R.v0, vb: R.vb, compared: R.compared, rowsCompared: R.rowsCompared, ms: R.ms, n: R.n, nOk: R.nOk, minGap: R.minGap, atLimit: R.atLimit,
+    ref: Object.keys(ref).map(k => { const r = ref[k]; return { k, plan: r.plan, value: r.value, bookedValue: r.bookedValue, y1: r.y1, y2: r.y2, ok: r.ok, broke: r.broke, score: scOf(r) }; }) });
+})();
+
 // Engines: no Craft packets or role-plays yet (Phase 4).
 const craft = loadCraft([], { dir: path.join(here, 'build', 'craft'), idPrefix: PREFIX.craft, lessonIds: lessonIdSet, takenIds: new Set() });
 errors.push(...craft.errors);
@@ -278,16 +343,16 @@ if (process.argv.includes('--record')) {
 
 const read = f => fs.readFileSync(path.join(here, f), 'utf8');
 const kitVersion = read('vendor/study-kit/VERSION').split('\n')[0].trim();
-const bank = { levels: L.levels, lanes: L.lanes, sections: L.sections, planned: L.planned, exam: L.exam, craft: craft.packets, runs: sims.runs, roleplays: sims.roleplays, kitVersion, prefix: PREFIX, decks: DECKS, capital };
+const bank = { levels: L.levels, lanes: L.lanes, sections: L.sections, planned: L.planned, exam: L.exam, craft: craft.packets, runs: sims.runs, roleplays: sims.roleplays, kitVersion, prefix: PREFIX, decks: DECKS, capital, transformation };
 const LS = String.fromCharCode(0x2028), PS = String.fromCharCode(0x2029);
 const json = JSON.stringify(bank).replace(/<\//g, '<\\/').split(LS).join('\\u2028').split(PS).join('\\u2029');
 const tpl = read('index.src.html');
-for (const t of ['__BANK__', '__STUDY_KIT__', '__SHELL_CSS__', '__KIT_CSS__', '__CX_ENGINE__']) if (tpl.split(t).length !== 2) { console.error('template must contain one ' + t); process.exit(1); }
+for (const t of ['__BANK__', '__STUDY_KIT__', '__SHELL_CSS__', '__KIT_CSS__', '__CX_ENGINE__', '__TX_ENGINE__']) if (tpl.split(t).length !== 2) { console.error('template must contain one ' + t); process.exit(1); }
 const kit = read('vendor/study-kit/study-kit.js').replace(/<\//g, '<\\/');
-const cxEngine = read('math/capital.js').replace(/<\//g, '<\\/');
+const cxEngine = read('math/capital.js').replace(/<\//g, '<\\/'), txEngine = read('math/transformation.js').replace(/<\//g, '<\\/');
 const out = tpl.replace('__SHELL_CSS__', () => read('vendor/study-kit/shell.css')).replace('__KIT_CSS__', () => read('vendor/study-kit/study-kit.css'))
-  .replace('__STUDY_KIT__', () => kit).replace('__CX_ENGINE__', () => cxEngine).replace('__BANK__', () => json);
+  .replace('__STUDY_KIT__', () => kit).replace('__CX_ENGINE__', () => cxEngine).replace('__TX_ENGINE__', () => txEngine).replace('__BANK__', () => json);
 fs.mkdirSync(path.join(here, 'build'), { recursive: true });
 fs.writeFileSync(path.join(here, 'build', 'index.html'), out);
 console.log('study-kit', kitVersion, '· lanes', laneIds.length, '(open: ' + L.lanes.filter(l => l.active).map(l => l.id).join(', ') + ') · sections', sectionIds.length,
-  '· decks', DECKS.map(d => d.id + ' ' + d.lessons.length + '/' + d.questions.length + '/' + d.cards.length + ' keys ' + d.keyPositions + ' longest ' + d.keyLongest).join(', ') || 'none', '· craft', craft.packets.length, '· runs', sims.runs.length, '· role-plays', sims.roleplays.length, '· capital CXN-1', capital.compared + ' plans compared, ' + capital.nOk + ' within the limit;', capital.ref.map(r => r.k + ' ' + r.plan.join('') + ' ' + (r.ok ? r.score.toFixed(1) : 'breaks y' + r.broke)).join(' '), '· values checked', mc.n, '· bytes', Buffer.byteLength(out));
+  '· decks', DECKS.map(d => d.id + ' ' + d.lessons.length + '/' + d.questions.length + '/' + d.cards.length + ' keys ' + d.keyPositions + ' longest ' + d.keyLongest).join(', ') || 'none', '· craft', craft.packets.length, '· runs', sims.runs.length, '· role-plays', sims.roleplays.length, '· capital CXN-1', capital.compared + ' plans compared, ' + capital.nOk + ' within the limit;', capital.ref.map(r => r.k + ' ' + r.plan.join('') + ' ' + (r.ok ? r.score.toFixed(1) : 'breaks y' + r.broke)).join(' '), '· transformation CXN-2', transformation.compared + ' plans compared (' + transformation.ms + ' ms), ' + transformation.nOk + ' within the caps, ' + transformation.rowsCompared + ' report figures;', transformation.ref.map(r => r.k + ' ' + r.plan.map(k => TX.PATHS[k]).join('-') + ' ' + (r.ok ? r.score.toFixed(1) : 'over y' + r.broke)).join(' '), '· values checked', mc.n, '· bytes', Buffer.byteLength(out));

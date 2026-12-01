@@ -2,10 +2,14 @@
 //   numbers: every deck number within 1e-9 (relative), and every placeholder the content uses prints the same text.
 //   capital allocation (CXN-1): every plan's value, broken year and score, the counts, the do-nothing value, the unique
 //   best plan, and that no year-end net debt sits closer to its limit than the float engine's tolerance.
+//   transformation value tracking (CXN-2): every plan's value, booked-view value, broken year and score, the counts, the
+//   stop-everything value, the unique best plan, that no yearly one-off total sits within the float tolerance of its limit
+//   without being on it, and every initiative's quarter rows on every path (the page's reports).
 'use strict';
 const { execFileSync } = require('child_process');
 const path = require('path');
 const NJ = require('./numbers.js'), CX = require('./capital.js'), CXD = require('../data/capital.json');
+const TX = require('./transformation.js'), TXD = require('../data/transformation.json');
 
 function py(file, input, args) { return JSON.parse(execFileSync('python3', ['-I', path.join(__dirname, file)].concat(args || []), { input: input || '', maxBuffer: 1 << 28, timeout: 600000 }).toString()); }
 
@@ -37,7 +41,31 @@ function check(usedFormats) {
     if (errs.length > 40) break; }
   n++; if (CX.indexOfPlan(R.best.plan) !== CP.best || Math.abs(R.vb - CP.vb) > 1e-6 || CP.ties !== 1 || R.ties !== 1) errs.push('capital: best plan differs or is not unique (JS ' + R.best.plan.join('') + ', Python ' + CX.planOfIndex(CP.best).join('') + ', ties ' + R.ties + '/' + CP.ties + ')');
   const capital = Object.assign(R, { compared: cCompared, atLimit: CP.atLimit, minGap: CP.minGap });
-  return { errs, n, capital };
+  // ---- transformation value tracking (CXN-2): every plan in both engines (the twin steps every initiative quarter by
+  // quarter with exact fractions; the engine adds closed-form results initiative by initiative).
+  const t0 = Date.now();
+  const tv = TX.validate(TXD); if (tv.length) errs.push('transformation data: ' + tv.join('; '));
+  const T = TX.refs(TXD), TP = py('transformation.py');
+  n++; if (TP.n !== T.n || TP.n !== TX.COUNT) errs.push('transformation: plan counts differ (JS ' + T.n + ', Python ' + TP.n + ')');
+  n++; if (TP.nOk !== T.nOk) errs.push('transformation: plans within the limits differ (JS ' + T.nOk + ', Python ' + TP.nOk + ')');
+  n++; if (Math.abs(TP.v0 - T.v0) > 1e-6) errs.push('transformation: stop-everything value JS ' + T.v0 + ' vs Python ' + TP.v0);
+  n++; if (!(TP.minGap > 1e-6)) errs.push('transformation: a yearly one-off total sits within ' + TP.minGap + ' of its limit, too close for the float engine');
+  let tCompared = 0;
+  for (let i = 0; i < T.n; i++) { const key = TX.planOfIndex(i).join(''); n += 4; tCompared++;
+    if (Math.abs(T.vals[i] - TP.values[i]) > 1e-6) errs.push('transformation plan ' + key + ' value: JS ' + T.vals[i] + ' vs Python ' + TP.values[i]);
+    if (Math.abs(T.bvals[i] - TP.bvalues[i]) > 1e-6) errs.push('transformation plan ' + key + ' booked value: JS ' + T.bvals[i] + ' vs Python ' + TP.bvalues[i]);
+    if (T.broke[i] !== TP.broke[i]) errs.push('transformation plan ' + key + ' broken year: JS ' + T.broke[i] + ' vs Python ' + TP.broke[i]);
+    const js = T.broke[i] ? null : 100 * (T.vals[i] - T.v0) / (T.vb - T.v0), ps = TP.scores[i];
+    if ((js === null) !== (ps === null) || (js !== null && Math.abs(js - ps) > 1e-9)) errs.push('transformation plan ' + key + ' score: JS ' + js + ' vs Python ' + ps);
+    if (errs.length > 40) break; }
+  n++; if (TX.indexOfPlan(T.best.plan) !== TP.best || Math.abs(T.vb - TP.vb) > 1e-6 || TP.ties !== 1 || T.ties !== 1) errs.push('transformation: best plan differs or is not unique (JS ' + T.best.plan.join('') + ', Python ' + TX.planOfIndex(TP.best).join('') + ', ties ' + T.ties + '/' + TP.ties + ')');
+  let tRows = 0;
+  TXD.initiatives.forEach((x, i) => { for (let k = 0; k < 7; k++) { const J = TX.rows(TXD, i, k, 8), P = TP.rows[i][k];
+    J.forEach((r, q) => { [r.planned, r.booked, r.realized, r.cost].forEach((v, j) => { n++; tRows++; if (Math.abs(v - P[q][j]) > 1e-9) errs.push('transformation rows ' + x.id + ' ' + TX.PATHS[k] + ' quarter ' + (q + 1) + ' field ' + j + ': JS ' + v + ' vs Python ' + P[q][j]); }); });
+    const o = TX.one(TXD, x, k), e = J[7]; n++;   // the closed form agrees with the engine's own quarter rows
+    if (Math.abs(o.booked - e.booked) > 1e-9 || Math.abs(o.realized - e.realized) > 1e-9 || Math.abs(o.cost - J.reduce((a, r) => a + r.cost, 0)) > 1e-9) errs.push('transformation: closed form and rows disagree for ' + x.id + ' ' + TX.PATHS[k]); } });
+  const transformation = Object.assign(T, { compared: tCompared, rowsCompared: tRows, atLimit: TP.atLimit, minGap: TP.minGap, ms: Date.now() - t0 });
+  return { errs, n, capital, transformation };
 }
 module.exports = { check };
 if (require.main === module) { const r = check(); console.log(r.errs.length ? r.errs.join('\n') : 'ok, ' + r.n + ' values'); }

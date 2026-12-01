@@ -53,6 +53,16 @@ module.exports = {
   'dd-sst1-1': ['Due Diligence: Building scenarios that matter to the strategy (sst1-1)', DD + '#lesson-sst1-1'],
   'dd-sst1-4': ['Due Diligence: Using scenarios to test appetite and capital (sst1-4)', DD + '#lesson-sst1-4'],
   'bs-mar1-1': ['Bench Strength: People due diligence (mar1-1)', BS + '#lesson-mar1-1'],
-  'bs-mar1-3': ['Bench Strength: Integrating cultures, pay and benefits (mar1-3)', BS + '#lesson-mar1-3']
+  'bs-mar1-3': ['Bench Strength: Integrating cultures, pay and benefits (mar1-3)', BS + '#lesson-mar1-3'],
+  // Phase 3b additions (ids Read Nov 30: Bench Strength 76c1ee9, North Star 9cc48d7, Throughput bb7e826).
+  'bs-chm1-2': ['Bench Strength: Sponsorship and change networks (chm1-2)', BS + '#lesson-chm1-2'],
+  'bs-chm1-3': ['Bench Strength: Change saturation and sequencing across a portfolio (chm1-3)', BS + '#lesson-chm1-3'],
+  'bs-chm1-5': ['Bench Strength: Measuring adoption (chm1-5)', BS + '#lesson-chm1-5'],
+  'bs-ogd1-3': ['Bench Strength: Spans of control and layers, and what drives the right span (ogd1-3)', BS + '#lesson-ogd1-3'],
+  'bs-ogd1-5': ['Bench Strength: Running a redesign: diagnosis, options, transition and measures (ogd1-5)', BS + '#lesson-ogd1-5'],
+  'bs-mar1-4': ['Bench Strength: Restructuring and reductions in force: selection criteria and notice laws (mar1-4)', BS + '#lesson-mar1-4'],
+  'ns-dtp1-2': ['North Star: Why programs stall (dtp1-2)', NS + '#lesson-dtp1-2'],
+  'ns-dtp1-5': ['North Star: Funding and governance (dtp1-5)', NS + '#lesson-dtp1-5'],
+  'tp-cpo1-3': ['Throughput: Savings finance will believe (cpo1-3)', TP + '#lesson-cpo1-3']
 };
 Object.defineProperty(module.exports, 'BASES', { value: { DR, GC, RR, NS, DD, BS, TP, BR }, enumerable: false });
