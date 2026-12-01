@@ -1,0 +1,290 @@
+// Builds build/index.html from index.src.html, the lane data, the decks and the capital allocation sim, after validating them.
+// Engines come from study-kit, pinned in vendor/study-kit/VERSION. Never edit the vendored files by hand.
+// `node build.js --record` adds every current link id to published-ids.json (run after a publish).
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const here = __dirname;
+const { loadCraft } = require('./vendor/study-kit/tools/craft-parse.js');
+const { validateSims } = require('./vendor/study-kit/tools/sims-validate.js');
+const L = require('./lanes.js');
+const NUM = require('./math/numbers.js');
+const SRC = require('./content/sources.js');
+const OUT = require('./content/outside.js');
+
+// Id prefixes (approved Nov 30, Phase 1 outline): Craft packets CX-n, runs CXN-n, role-plays CXL-n. None of the local app
+// clones uses CX-, CXN- or CXL- as an id (Measured, Nov 30; CO- is used, so it is avoided).
+const PREFIX = { craft: 'CX', run: 'CXN', rp: 'CXL' };
+// Some prefixes the other study apps use for packets, runs, role-plays and mock items (their published-ids.json and
+// source, Measured Nov 25 and Nov 29; Dry Run uses many more for its own rooms). A Corner Office id may not start with one of these
+// followed by a dash and a digit.
+const TAKEN = ['TP', 'TPN', 'TPL', 'MK', 'BR', 'BRN', 'BRL', 'BP', 'CF', 'RL', 'RN', 'FX', 'RR', 'RP', 'PK', 'RT', 'RTN', 'RTL', 'RTD', 'RTM', 'NS', 'NSN', 'NSL', 'DD', 'DG', 'DGN', 'DGL', 'DGM', 'BN', 'BNN', 'BNL', 'BNM', 'CO'];
+for (const p of Object.values(PREFIX)) if (TAKEN.indexOf(p) !== -1) { console.error('prefix ' + p + ' is used by another app'); process.exit(1); }
+
+const errors = [];
+const laneIds = [], sectionIds = [], seen = new Set();
+const claim = (id, w) => { if (seen.has(id)) errors.push(w + ': duplicate id ' + id); seen.add(id); };
+// Naming rule: colliding acronyms appear only in brackets after the full title, never alone.
+const bareAcronym = t => /\b(CDO|CRO|CPO|CCO|CSO|CTO)\b/.test(String(t).replace(/\((CDO|CRO|CPO|CCO|CSO|CTO)\)/g, ''));
+// Link ids use the dash form only (#lane-chief-executive-officer, #stage-cx-1-1).
+const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const ORDER = 'chief-executive-officer,chief-strategy-officer,chief-transformation-officer,boardroom';
+const SIM_ROUTES = ['#run-cxn-1'];
+for (const ln of L.lanes) {
+  if (!ID.test(ln.id)) errors.push('lane ' + ln.id + ': bad id');
+  claim(ln.id, 'lane'); laneIds.push(ln.id);
+  if (!ln.name || !ln.blurb || !ln.short || !ln.color) errors.push('lane ' + ln.id + ': name, short, blurb and color required');
+  for (const t of [ln.name, ln.short, ln.blurb]) if (bareAcronym(t)) errors.push('lane ' + ln.id + ': bare colliding acronym in "' + t + '"');
+}
+if (laneIds.join() !== ORDER) errors.push('lanes are ' + ORDER + ' in that order (got ' + laneIds.join() + ')');
+if (L.lanes.filter(l => l.active).map(l => l.id).join() !== 'chief-executive-officer,chief-strategy-officer') errors.push('Phase 1: the CEO and Chief Strategy Officer lanes are open');
+const levelIds = (L.levels || []).map(l => l.id);
+if (levelIds.join() !== 'director,vp,c-level') errors.push('levels are director, vp, c-level');
+const badLevels = v => !Array.isArray(v) || !v.length || v.some(x => levelIds.indexOf(x) === -1);
+for (const lane in L.sections) {
+  if (laneIds.indexOf(lane) === -1) errors.push('sections for unknown lane ' + lane);
+  for (const s of L.sections[lane]) {
+    const id = lane + '-' + s.id;
+    if (!ID.test(id)) errors.push('section ' + id + ': bad id');
+    claim(id, 'section'); sectionIds.push(id);
+    if (!s.title || !s.kind || !(s.phase >= 1)) errors.push('section ' + id + ': title, kind and phase required');
+    if (s.kind === 'Deck' && !fs.existsSync(path.join(here, 'content', s.deck + '.js'))) errors.push('section ' + id + ': deck ' + s.deck + ' has no content file (leave DECKS_ON false in lanes.js until it exists)');
+    if (s.kind === 'Simulation' && SIM_ROUTES.indexOf(s.route) === -1) errors.push('section ' + id + ': a simulation needs a known route');
+    if (bareAcronym(s.title)) errors.push('section ' + id + ': bare colliding acronym');
+  }
+}
+for (const lane in L.planned) {
+  if (laneIds.indexOf(lane) === -1) errors.push('planned topics for unknown lane ' + lane);
+  for (const p of L.planned[lane]) {
+    if (!p.title || !p.kind || !(p.phase >= 2)) errors.push('planned ' + lane + ': title, kind and a phase from 2 on required (Phase 1 is built)');
+    if (bareAcronym(p.title)) errors.push('planned ' + lane + ': bare colliding acronym in "' + p.title + '"');
+  }
+}
+for (const ln of L.lanes.filter(l => l.active)) if (!(L.sections[ln.id] || []).length && !(L.planned[ln.id] || []).length) errors.push('open lane ' + ln.id + ': sections or planned topics required');
+
+// ---- Decks (Phase 1 outline approved Nov 30: fnd1 and stp1, 5 lessons / 12 questions / 10 cards each). Ported from
+// North Star's build.js (Nov 29).
+const FL = NUM.flat(NUM.compute()), used = new Map();
+const fill = (s, w) => { try { String(s).replace(/\{\{([a-z0-9.]+)(?:\|([^}]+))?\}\}/gi, (m, k, f) => { used.set(k + '|' + (f || '0'), [k, f || '0']); if (!f && typeof FL[k] === 'number' && !Number.isInteger(FL[k])) errors.push(w + ': {{' + k + '}} is ' + FL[k] + ' but has no format, so it prints rounded to a whole number'); return ''; }); return NUM.fill(s, FL); } catch (e) { errors.push(w + ': ' + e.message); return s; } };
+const BLOOM = ['Remember', 'Understand', 'Apply', 'Analyze', 'Evaluate', 'Create'];
+// Phase 1 outline approved Nov 30 (claude/corner-office-phase1-proposal.md): fnd1 5 lessons / 12 questions / 10 cards; stp1 the same.
+const OUTLINE = { fnd1: { counts: [3, 3, 2, 2, 2], cards: 10 }, stp1: { counts: [3, 3, 2, 2, 2], cards: 10 } };
+const TIER = /\([^()]*\b(Read|Relayed|Inferred|Computed)\b[^()]*\)\s*$/;
+const words = s => String(s || '').trim().split(/\s+/).filter(Boolean).length;
+const outLink = k => { if (!OUT[k]) { errors.push('unknown outside link ' + k); return null; } return OUT[k]; };
+const deckIds = [].concat(...Object.values(L.sections).map(a => a.filter(s => s.kind === 'Deck').map(s => s.deck)));
+// Draft check for decks not yet placed in a lane: DECKCHECK=fnd1,stp1 node build.js checks them and writes nothing.
+const DECKCHECK = (process.env.DECKCHECK || '').split(',').filter(Boolean);
+for (const id of DECKCHECK) if (deckIds.indexOf(id) === -1) deckIds.push(id);
+const DECKS = deckIds.map(id => {
+  let src;
+  try { src = require('./content/' + id + '.js'); } catch (e) { errors.push('deck ' + id + ': cannot load content/' + id + '.js: ' + e.message); return null; }
+  const d = src.deck || {}, o = OUTLINE[d.id], w = 'deck ' + d.id;
+  if (d.id !== id) errors.push('deck ' + id + ': content/' + id + '.js declares deck id ' + d.id);
+  // A deck may carry its own sources: merged into SRC, never overriding a shared key.
+  for (const k in (src.sources || {})) {
+    if (SRC[k]) errors.push(w + ': source key ' + k + ' already exists'); else SRC[k] = src.sources[k];
+    const sv = src.sources[k];
+    if (!Array.isArray(sv) || sv.length !== 3 || !/^https?:\/\//.test(sv[1]) || ['Read', 'Relayed', 'Inferred'].indexOf(sv[2]) === -1) errors.push(w + ': source ' + k + ' must be [title, url, Read|Relayed|Inferred]');
+    else if (bareAcronym(sv[0])) errors.push(w + ': bare colliding acronym in source ' + k);
+    if (k.indexOf(d.id) !== 0) errors.push(w + ': source key ' + k + ' should start with the deck id ' + d.id);
+  }
+  const sec = [].concat(...Object.keys(L.sections).map(lane => L.sections[lane].filter(s => s.deck === d.id).map(s => Object.assign({ lane }, s))))[0] || {};
+  if (!o) errors.push(w + ': no approved outline');
+  if (laneIds.indexOf(d.lane) === -1) errors.push(w + ': unknown lane ' + d.lane);
+  if (sec.lane !== d.lane && DECKCHECK.indexOf(d.id) === -1) errors.push(w + ': its lane is ' + d.lane + ' but its section is in ' + sec.lane);
+  if (!ID.test(d.id || '') || d.prefix !== d.id || d.qPrefix !== String(d.id).toUpperCase() || d.cPrefix !== String(d.id).toUpperCase() + 'C') errors.push(w + ': bad id or prefixes (prefix ' + d.id + ', qPrefix ' + String(d.id).toUpperCase() + ', cPrefix ' + String(d.id).toUpperCase() + 'C)');
+  if (!d.title || bareAcronym(d.title)) errors.push(w + ': a title with no bare colliding acronym');
+  claim('deck-' + d.id, w);
+  const lv = (x, xw) => { if (badLevels(x.levels)) errors.push(xw + ': levels must be a non-empty list of ' + levelIds.join(', ')); return x.levels; };
+  const srcLessons = src.lessons || [], srcQs = src.questions || [], srcCards = src.cards || [];
+  const lessons = srcLessons.map((l, i) => {
+    const lw = 'lesson ' + l.id + ' (' + d.id + ')'; claim(l.id, lw);
+    if (l.id !== d.prefix + '-' + (i + 1) || !l.title || !Array.isArray(l.body) || !l.body.length) errors.push(lw + ': id ' + d.prefix + '-n in order, title and body required');
+    if (l.status !== 'Draft') errors.push(lw + ': status must be Draft until Kristen reviews');
+    for (const p of (l.body || [])) if (!TIER.test(p)) errors.push(lw + ': every paragraph needs a tier tag: ' + String(p).slice(0, 60));
+    if (!(l.sources || []).length) errors.push(lw + ': at least one source');
+    for (const k of (l.sources || [])) if (!SRC[k]) errors.push(lw + ': unknown source ' + k);
+    return { id: l.id, title: l.title, status: l.status, levels: lv(l, lw), body: (l.body || []).map(p => fill(p, lw)), sources: (l.sources || []).map(k => SRC[k]).filter(Boolean), links: (l.links || []).map(outLink).filter(Boolean) };
+  });
+  if (o && lessons.length !== o.counts.length) errors.push(w + ': ' + o.counts.length + ' lessons in the approved outline, got ' + lessons.length);
+  const lessonOf = lid => srcLessons.find(l => l.id === lid);
+  const pos = [0, 0, 0, 0];
+  const questions = srcQs.map((q, i) => {
+    const qw = 'question ' + q.id + ' (' + d.id + ')'; claim(q.id, qw);
+    if (q.id !== d.qPrefix + '-' + String(i + 1).padStart(2, '0')) errors.push(qw + ': ids must run ' + d.qPrefix + '-01.. in order');
+    const les = lessonOf(q.lesson); if (!les) errors.push(qw + ': unknown lesson ' + q.lesson);
+    if (BLOOM.indexOf(q.level) === -1) errors.push(qw + ': level must be one of ' + BLOOM.join(', '));
+    if (!Array.isArray(q.options) || q.options.length !== 4 || !(q.answer >= 0 && q.answer < 4) || !q.why || words(q.stem) < 6) { errors.push(qw + ': stem of 6+ words, four options, an answer and a why'); return null; }
+    for (let j = 0; j < 4; j++) if (j !== q.answer && !(q.whyNot && q.whyNot[j])) errors.push(qw + ': option ' + j + ' needs a whyNot');
+    if (q.whyNot && q.whyNot[q.answer]) errors.push(qw + ': the answer has a whyNot');
+    pos[q.answer]++;
+    const levels = q.levels || (les && les.levels);
+    const out = { id: q.id, levels: lv({ levels }, qw), lesson: q.lesson, level: q.level, status: q.status === undefined ? 'Draft' : q.status, stem: fill(q.stem, qw), options: q.options.map(x => fill(x, qw)), answer: q.answer, why: fill(q.why, qw), whyNot: {} };
+    for (const j in (q.whyNot || {})) out.whyNot[j] = fill(q.whyNot[j], qw);
+    if (new Set(out.options).size !== 4) errors.push(qw + ': two options print the same text: ' + out.options.join(' | '));
+    return out;
+  }).filter(Boolean);
+  if (o) o.counts.forEach((n, i) => { const got = questions.filter(q => q.lesson === d.prefix + '-' + (i + 1)).length; if (got !== n) errors.push(w + ': lesson ' + d.prefix + '-' + (i + 1) + ' needs ' + n + ' questions (outline), has ' + got); });
+  // Answer keys: the key is at most 1.3 × the longest distractor, strictly longest in at most 30% of a deck, and each
+  // letter is keyed 20–30% of the time.
+  let longest = 0;
+  for (const q of questions) { const Ls = q.options.map(x => x.length), k = Ls[q.answer], other = Math.max(...Ls.filter((x, j) => j !== q.answer));
+    if (k > 1.3 * other) errors.push('question ' + q.id + ' (' + d.id + '): keyed option is ' + (k / other).toFixed(2) + ' times the longest distractor (limit 1.3)');
+    if (Ls.every((x, j) => j === q.answer || x < k)) longest++; }
+  if (longest > Math.floor(0.3 * questions.length)) errors.push(w + ': keyed option is the longest in ' + longest + ' of ' + questions.length + ' questions (limit ' + Math.floor(0.3 * questions.length) + ')');
+  { const n = questions.length, lo = Math.floor(0.2 * n), hi = Math.ceil(0.3 * n);
+    if (pos.some(k => k < lo || k > hi)) errors.push(w + ': keyed answers should spread over A–D, each ' + lo + '–' + hi + ' (got ' + pos.join('/') + ')'); }
+  const cards = srcCards.map((c, i) => {
+    const cw = 'card ' + c.id + ' (' + d.id + ')'; claim(c.id, cw);
+    if (c.id !== d.cPrefix + '-' + String(i + 1).padStart(2, '0') || !c.front || !c.back) errors.push(cw + ': id ' + d.cPrefix + '-nn in order, front and back');
+    return { id: c.id, levels: lv({ levels: c.levels || levelIds.filter(x => srcLessons.some(l => (l.levels || []).indexOf(x) !== -1)) }, cw), front: fill(c.front, cw), back: fill(c.back, cw), status: c.status === undefined ? 'Draft' : c.status };
+  });
+  if (o && cards.length !== o.cards) errors.push(w + ': ' + o.cards + ' cards in the approved outline, got ' + cards.length);
+  const ln = L.lanes.find(x => x.id === d.lane);
+  return { id: d.id, title: d.title, lane: d.lane, laneShort: ln ? ln.short : d.lane, lessons, questions, cards, keyPositions: pos.join('/'), keyLongest: longest };
+}).filter(Boolean);
+for (const dk of DECKS) for (const t of [dk.title].concat(...dk.lessons.map(l => l.body.concat([l.title])), ...dk.questions.map(q => [q.stem, q.why].concat(q.options, Object.values(q.whyNot))), ...dk.cards.map(c => [c.front, c.back]))) {
+  if (/\{\{|NaN|undefined|Infinity/.test(t)) errors.push('deck ' + dk.id + ': unfilled or bad number in: ' + String(t).slice(0, 80));
+  if (bareAcronym(t)) errors.push('deck ' + dk.id + ': bare colliding acronym in: ' + String(t).slice(0, 80));
+}
+const GAMES = [];   // sim ids, filled by the sim blocks below
+const lessonIdSet = new Set([].concat(...DECKS.map(d => d.lessons.map(l => l.id))));
+// Deck drafts are checked before the sims load, so a deck can be checked while a sim is unfinished.
+if (DECKCHECK.length) { const e = errors.filter(x => DECKCHECK.some(id => x.toLowerCase().indexOf(id) !== -1) || /bare colliding|unfilled|unknown (source|outside)/.test(x)); console.log(e.length ? e.join('\n') : 'deck check clean: ' + DECKCHECK.join(', ') + ' (' + DECKS.filter(d => DECKCHECK.indexOf(d.id) !== -1).map(d => d.id + ' ' + d.lessons.length + '/' + d.questions.length + '/' + d.cards.length + ' keys ' + d.keyPositions + ' longest ' + d.keyLongest).join(', ') + ')'); process.exit(e.length ? 1 : 0); }
+
+// ---- Numbers and the capital sim: JS against Python (math/check.js)
+const mc = require('./math/check.js').check(Array.from(used.values()));
+if (mc.errs.length) errors.push('math cross-check failed:\n  ' + mc.errs.slice(0, 20).join('\n  '));
+
+// ---- Shared helpers for the sims (from Run Rate's build.js)
+const usd0 = d => '$' + Math.round(d).toLocaleString('en-US');
+const listText = (a, c) => a.length <= 1 ? a.join('') : a.slice(0, -1).join(', ') + ' ' + (c || 'and') + ' ' + a[a.length - 1];
+const simText = (C, V, w) => {
+  const f = (t, ww) => t.replace(/\{([A-Za-z0-9]+)\}/g, (m, k) => { if (!(k in V)) { errors.push(w + ' ' + ww + ': unknown {' + k + '}'); return m; } return String(V[k]); });
+  C.lesson.forEach((p, i) => { if (!TIER.test(p)) errors.push(w + ' lesson ' + (i + 1) + ': needs a tier tag'); });
+  for (const [id] of C.links) if (!lessonIdSet.has(id)) errors.push(w + ': unknown lesson ' + id);
+  if (badLevels(C.levels)) errors.push(w + ': bad levels');
+  if (C.status !== 'Draft') errors.push(w + ': Draft until Kristen reviews');
+  for (const k of C.sources) if (!SRC[k]) errors.push(w + ': unknown source ' + k);
+  const out = { id: C.id, title: C.title, status: C.status, levels: C.levels, blurb: f(C.blurb, 'blurb'), briefing: C.briefing.map((p, i) => f(p, 'briefing ' + i)), lesson: C.lesson.map((p, i) => f(p, 'lesson ' + i)),
+    links: C.links, outside: C.outside.map(outLink).filter(Boolean), sources: C.sources.map(k => SRC[k]) };
+  for (const t of [out.title, out.blurb].concat(out.briefing, out.lesson)) { if (/\{[A-Za-z0-9]+\}|NaN|undefined|null/.test(t)) errors.push(w + ': unfilled text: ' + t.slice(0, 60)); if (bareAcronym(t)) errors.push(w + ': bare colliding acronym in: ' + t.slice(0, 60)); }
+  return { out, f };
+};
+
+// ---- Capital allocation (CXN-1): engine math/capital.js, checked against math/capital.py above. Every claim the
+// debrief makes is asserted here, and every number in its text comes from the engine.
+const CX = require('./math/capital.js'), CXD = require('./data/capital.json'), CXC = require('./content/capital.js');
+claim(CXC.id, 'game'); GAMES.push(CXC.id);
+const capital = (() => {
+  const w = 'capital', R = mc.capital, B = R.best, none = R.none, bp = B.plan, A = CXD.acquisition;
+  const lvl = (p, y, u) => p[3 * y + u], YRS = [0, 1, 2], scOf = r => CX.score(r, R.v0, R.vb), sc = r => scOf(r).toFixed(1);
+  // Best plan within the limit among the plans that pass f (scans the values check.js already computed).
+  const bestBy = f => { let b = -1; for (let i = 0; i < CX.COUNT; i++) { if (R.broke[i]) continue; const p = CX.planOfIndex(i); if (f(p) && (b < 0 || R.vals[i] > R.vals[b])) b = i; } return b < 0 ? null : CX.play(CXD, CX.planOfIndex(b)); };
+  const every = (f) => { let n = 0, k = 0; for (let i = 0; i < CX.COUNT; i++) { const p = CX.planOfIndex(i); if (f(p)) { n++; if (R.broke[i]) k++; } } return [n, k]; };
+  const peanut = bestBy(p => p.slice(0, 9).every(x => x === 1)), coreGrow = bestBy(p => YRS.every(y => lvl(p, y, 1) === 2));
+  const growthMaint = bestBy(p => YRS.every(y => lvl(p, y, 0) <= 1)), legacy = bestBy(p => YRS.every(y => lvl(p, y, 2) >= 1));
+  const allBuy = bestBy(p => p[9] && p[10] && p[11]), allPay = bestBy(p => !p[9] && !p[10] && !p[11]);
+  const noAcq = bestBy(p => p[12] === 0), acq1 = bestBy(p => p[12] === 1), acq3 = bestBy(p => p[12] === 3);
+  const best1 = CX.play(CXD, bp.slice(0, 12).concat([1]));   // the best plan's other choices, buying in year 1
+  const growAll = CX.play(CXD, [2, 2, 2, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0]);
+  const [gN, gBroke] = every(p => p.slice(0, 9).every(x => x === 2)), [abN, abBroke] = every(p => p[9] && p[10] && p[11] && p[12] === 2);
+  const near = (a, b) => Math.abs(a - b) < 1e-9;
+  if (R.ties !== 1) errors.push(w + ': the best plan should be unique (' + R.ties + ')');
+  if (CX.score(none, R.v0, R.vb) !== 0 || !none.ok) errors.push(w + ': doing nothing should stay within the limit and score 0');
+  if (!B.rows.every(r => r.cash > 0)) errors.push(w + ': the best plan should have positive cash every year (else its use choice ties)');
+  // Lesson 1: the best plan's shape.
+  if (!(YRS.every(y => lvl(bp, y, 0) === 2 && lvl(bp, y, 1) === 1 && lvl(bp, y, 2) === 0) && bp.slice(9, 12).join('') === '011' && bp[12] === 2)) errors.push(w + ' lesson 1: the best plan should grow the growth unit, maintain the core, harvest the legacy unit, pay down in year 1, buy back in years 2 and 3 and buy in year 2 (got ' + bp.join('') + ')');
+  if (!near(B.value, B.equity + CXD.buybackValue * B.returned)) errors.push(w + ' lesson 1: value = equity + buyback value × returned');
+  // Lesson 2: peanut butter, core grown and growth held back all score clearly lower; the named plans have the named shape.
+  if (!(peanut.plan.slice(0, 9).every(x => x === 1) && growthMaint.plan.slice(0, 9).filter((x, i) => i % 3 === 0).every(x => x === 1) && YRS.every(y => lvl(coreGrow.plan, y, 1) === 2))) errors.push(w + ' lesson 2: reference plan shapes');
+  if (!(scOf(peanut) < 80 && scOf(coreGrow) < 80 && scOf(growthMaint) < 80)) errors.push(w + ' lesson 2: peanut butter, core grown and growth held back should each score below 80');
+  const cs = CXD.units[1], coreStep = cs.cost[2] - cs.cost[1], coreStepE = cs.change[2] - cs.change[1];
+  // Exit value of the step plus the most after-tax EBITDA it can earn before the exit (bought in year 1: two years).
+  const coreStepV = coreStepE * CXD.multiple, coreStepCash = coreStepE * (1 - CXD.tax) * 2, coreStepB = coreStep * CXD.buybackValue;
+  if (!(coreStepV + coreStepCash < coreStepB)) errors.push(w + ' lesson 2: the core unit\'s grow step should earn less, with its cash in between, than the same cash in buybacks');
+  // Lesson 3: keeping the legacy unit scores lower; its EBITDA falls in the best plan.
+  const ls = CXD.units[2], legacyExitE = B.unitExitE[2];
+  if (!(scOf(legacy) < 100 && legacyExitE === ls.ebitda + 3 * ls.change[0] && YRS.every(y => lvl(legacy.plan, y, 2) === 1))) errors.push(w + ' lesson 3: maintaining the legacy unit should score lower');
+  // Lesson 4: buybacks every year score lower, and every such plan that buys in year 2 breaks the limit; paying down every year scores lower.
+  const afterTax = CXD.rate * (1 - CXD.tax);
+  if (!(scOf(allBuy) < 100 && abN > 0 && abBroke === abN && allBuy.plan[12] !== 2 && scOf(allPay) < 100)) errors.push(w + ' lesson 4: buybacks every year should rule out the year-2 purchase and score lower; paying down every year should score lower');
+  if (!(1 + 2 * afterTax > CXD.buybackValue && 1 + afterTax < CXD.buybackValue)) errors.push(w + ' lesson 4: a dollar paid down in year 1 should beat a buyback on interest saved, and one in year 2 should not');
+  // Lesson 5: buying in year 1 with the best plan's other choices is worth more but breaks the limit in year 1; the best
+  // year-1 purchase maintains the growth unit in year 1; year 2 fits; never and year 3 score lower.
+  if (!(best1.broke === 1 && best1.value > B.value && best1.rows[0].leverage > CXD.limit)) errors.push(w + ' lesson 5: buying in year 1 with the best plan\'s choices should be worth more and break the limit in year 1');
+  const acq1Grow = acq1 && CX.play(CXD, acq1.plan.map((x, i) => i === 0 ? 2 : x));   // the same plan, growing the growth unit in year 1
+  if (!(acq1Grow && !acq1Grow.ok && acq1Grow.broke === 1)) errors.push(w + ' lesson 5: the best year-1 purchase with the growth unit grown in year 1 should break the limit in year 1');
+  if (!(acq1 && lvl(acq1.plan, 0, 0) === 1 && acq1.rows[0].leverage <= CXD.limit && scOf(acq1) < scOf(noAcq) && scOf(noAcq) < 100 && scOf(acq3) < 100 && B.rows[1].leverage <= CXD.limit)) errors.push(w + ' lesson 5: the year-1 purchase needs the growth unit held to maintain in year 1 and scores lowest');
+  // Lesson 6: every grow-everything plan breaks the limit.
+  if (!(gN === 32 && gBroke === gN && !growAll.ok && growAll.rows[0].cash < 0)) errors.push(w + ' lesson 6: every plan that grows every unit every year should break the limit (' + gBroke + ' of ' + gN + ')');
+  const num = x => x.toLocaleString('en-US'), pct = x => Math.round(x * 1000) / 10 + '%', times = x => CX.levText(x, CXD.limit);
+  const m0 = x => x === 0 ? '$0' : (x < 0 ? '−' : '') + '$' + num(Math.abs(x)) + 'M', m1 = x => (x < 0 ? '−' : '') + '$' + Math.abs(x).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + 'M';
+  const sgn = x => (x > 0 ? '+' : '') + m0(x);
+  const unitLevels = u => CXD.levels.map((n, j) => n.toLowerCase() + ' costs ' + m0(u.cost[j]) + ' and changes EBITDA by ' + sgn(u.change[j])).join('; ');
+  const V = { company: CXD.company, gE: m0(CXD.units[0].ebitda), cE: m0(CXD.units[1].ebitda), lE: m0(CXD.units[2].ebitda), debt0: m0(CXD.debt), lev0: times(CXD.debt / none.rows[0].ebitda),
+    gLevels: unitLevels(CXD.units[0]), cLevels: unitLevels(CXD.units[1]), lLevels: unitLevels(CXD.units[2]),
+    ratePct: pct(CXD.rate), taxPct: pct(CXD.tax), price: m0(A.price), acqE: m0(A.ebitda), integ: m0(A.integration), limit: CXD.limit, multiple: CXD.multiple,
+    buyV: '$' + CXD.buybackValue.toFixed(2), v0: m1(R.v0), nPlans: num(R.n), nOk: num(R.nOk),
+    bestValue: m1(B.value), bestEquity: m1(B.equity), bestReturned: m1(B.returned),
+    peanutScore: sc(peanut), coreGrowScore: sc(coreGrow), coreStep: m0(coreStep), coreStepE: m0(coreStepE), coreStepV: m0(coreStepV), coreStepCash: m0(coreStepCash), coreStepB: m0(coreStepB), growthMaintScore: sc(growthMaint),
+    legacyCost: m0(ls.cost[1]), legacyKeep: m0(ls.change[1] - ls.change[0]), legacyScore: sc(legacy), legacyExitE: m0(legacyExitE),
+    rateAfterTaxPct: pct(afterTax), allBuyScore: sc(allBuy), allBuyAcq: allBuy.plan[12], allPayScore: sc(allPay),
+    best1Value: m1(best1.value), acqYearInt: m1(CXD.rate * A.price), best1Lev: times(best1.rows[0].leverage), acq1Lev: times(acq1.rows[0].leverage), acq1Score: sc(acq1), bestLev2: times(B.rows[1].leverage), noAcqScore: sc(noAcq), acq3Score: sc(acq3),
+    growAllN: gN, growAllInvest: m0(growAll.rows[0].invest), growAllBorrow1: m1(-growAll.rows[0].cash), growAllYear: growAll.broke, growAllLev: times(growAll.rows[growAll.broke - 1].leverage) };
+  // Rounding must not hide the claims: the leverage printed above the limit is above it, and the ones inside are inside.
+  if (!(+V.best1Lev > CXD.limit && +V.acq1Lev <= CXD.limit && +V.bestLev2 <= CXD.limit && +V.growAllLev > CXD.limit)) errors.push(w + ': a printed leverage crosses the limit when rounded');
+  // Every year end of every plan: a leverage within the limit never reads the limit or more unless it is exactly on it,
+  // and one over the limit always reads above it (the page and the lesson both print CX.levText).
+  { let bad = 0, exact = 0, ex = '';
+    for (let i = 0; i < CX.COUNT; i++) for (const r of CX.play(CXD, CX.planOfIndex(i)).rows) {
+      const t = +CX.levText(r.leverage, CXD.limit), on = Math.abs(r.leverage - CXD.limit) < 1e-9;
+      if (on) { exact++; if (t !== CXD.limit) bad++; } else if (r.over ? !(t > CXD.limit) : !(t < CXD.limit)) { bad++; if (!ex) ex = CX.planOfIndex(i).join('') + ' year ' + r.year + ' ' + r.leverage; } }
+    if (bad) errors.push(w + ': ' + bad + ' displayed leverage figures read on the wrong side of the limit (first: ' + ex + ')');
+    if (!(+V.acq1Lev < CXD.limit)) errors.push(w + ': the year-1 purchase plan should read below the limit'); }
+  const { out } = simText(CXC, V, w);
+  const ref = { best: B, peanut, coreGrow, growthMaint, legacy, allBuy, allPay, noAcq, acq1, acq3, best1, growAll };
+  return Object.assign(out, { data: CXD, v0: R.v0, vb: R.vb, compared: R.compared, n: R.n, nOk: R.nOk, minGap: R.minGap, atLimit: R.atLimit,
+    ref: Object.keys(ref).map(k => { const r = ref[k]; return { k, plan: r.plan, value: r.value, ok: r.ok, broke: r.broke, score: scOf(r) }; }) });
+})();
+
+// Engines: no Craft packets or role-plays yet (Phase 4).
+const craft = loadCraft([], { dir: path.join(here, 'build', 'craft'), idPrefix: PREFIX.craft, lessonIds: lessonIdSet, takenIds: new Set() });
+errors.push(...craft.errors);
+const sims = validateSims({ runs: [], roleplays: [], runPrefix: PREFIX.run, rpPrefix: PREFIX.rp, lessonIds: lessonIdSet, takenIds: new Set(craft.ids.concat(GAMES)) });
+errors.push(...sims.errors);
+for (const id of [].concat(craft.ids, sims.ids, GAMES)) if (TAKEN.some(p => new RegExp('^' + p + '-\\d').test(id))) errors.push(id + ': starts with a prefix another app uses');
+
+// Published link ids: the build refuses to drop any.
+const PUB = path.join(here, 'published-ids.json');
+const pub = JSON.parse(fs.readFileSync(PUB, 'utf8'));
+const now = { lanes: laneIds, sections: sectionIds, craft: craft.ids, sims: sims.ids,
+  lessons: [].concat(...DECKS.map(d => d.lessons.map(l => l.id))), questions: [].concat(...DECKS.map(d => d.questions.map(q => q.id))),
+  cards: [].concat(...DECKS.map(d => d.cards.map(c => c.id))), decks: DECKS.map(d => d.id), games: GAMES };
+for (const k of Object.keys(pub)) if (k !== 'note' && !(k in now)) errors.push('published-ids.json has an unknown kind ' + k);
+for (const k of Object.keys(now)) for (const id of (pub[k] || [])) if (now[k].indexOf(id) === -1) errors.push('published ' + k + ' id ' + id + ' is missing; links depend on it');
+if (DECKCHECK.length) { const e = errors.filter(x => DECKCHECK.some(id => x.toLowerCase().indexOf(id) !== -1) || /bare colliding|unfilled|unknown (source|outside)|math cross-check/.test(x)); console.log(e.length ? e.join('\n') : 'deck check clean: ' + DECKCHECK.join(', ') + ' (' + DECKS.filter(d => DECKCHECK.indexOf(d.id) !== -1).map(d => d.id + ' ' + d.lessons.length + '/' + d.questions.length + '/' + d.cards.length + ' keys ' + d.keyPositions + ' longest ' + d.keyLongest).join(', ') + ')'); process.exit(e.length ? 1 : 0); }
+if (errors.length) { console.error(errors.join('\n')); process.exit(1); }
+if (process.argv.includes('--record')) {
+  const rec = { note: pub.note };
+  for (const k of Object.keys(now)) rec[k] = Array.from(new Set((pub[k] || []).concat(now[k])));
+  fs.writeFileSync(PUB, JSON.stringify(rec, null, 1) + '\n');
+  console.log('recorded', Object.keys(now).map(k => rec[k].length + ' ' + k).join(', '));
+}
+
+const read = f => fs.readFileSync(path.join(here, f), 'utf8');
+const kitVersion = read('vendor/study-kit/VERSION').split('\n')[0].trim();
+const bank = { levels: L.levels, lanes: L.lanes, sections: L.sections, planned: L.planned, exam: L.exam, craft: craft.packets, runs: sims.runs, roleplays: sims.roleplays, kitVersion, prefix: PREFIX, decks: DECKS, capital };
+const LS = String.fromCharCode(0x2028), PS = String.fromCharCode(0x2029);
+const json = JSON.stringify(bank).replace(/<\//g, '<\\/').split(LS).join('\\u2028').split(PS).join('\\u2029');
+const tpl = read('index.src.html');
+for (const t of ['__BANK__', '__STUDY_KIT__', '__SHELL_CSS__', '__KIT_CSS__', '__CX_ENGINE__']) if (tpl.split(t).length !== 2) { console.error('template must contain one ' + t); process.exit(1); }
+const kit = read('vendor/study-kit/study-kit.js').replace(/<\//g, '<\\/');
+const cxEngine = read('math/capital.js').replace(/<\//g, '<\\/');
+const out = tpl.replace('__SHELL_CSS__', () => read('vendor/study-kit/shell.css')).replace('__KIT_CSS__', () => read('vendor/study-kit/study-kit.css'))
+  .replace('__STUDY_KIT__', () => kit).replace('__CX_ENGINE__', () => cxEngine).replace('__BANK__', () => json);
+fs.mkdirSync(path.join(here, 'build'), { recursive: true });
+fs.writeFileSync(path.join(here, 'build', 'index.html'), out);
+console.log('study-kit', kitVersion, '· lanes', laneIds.length, '(open: ' + L.lanes.filter(l => l.active).map(l => l.id).join(', ') + ') · sections', sectionIds.length,
+  '· decks', DECKS.map(d => d.id + ' ' + d.lessons.length + '/' + d.questions.length + '/' + d.cards.length + ' keys ' + d.keyPositions + ' longest ' + d.keyLongest).join(', ') || 'none', '· craft', craft.packets.length, '· runs', sims.runs.length, '· role-plays', sims.roleplays.length, '· capital CXN-1', capital.compared + ' plans compared, ' + capital.nOk + ' within the limit;', capital.ref.map(r => r.k + ' ' + r.plan.join('') + ' ' + (r.ok ? r.score.toFixed(1) : 'breaks y' + r.broke)).join(' '), '· values checked', mc.n, '· bytes', Buffer.byteLength(out));

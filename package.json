@@ -1,0 +1,16 @@
+{
+  "name": "corner-office",
+  "private": true,
+  "description": "Corner Office: a phone-first study app for general management (the CEO, the Chief Strategy Officer and the Chief Transformation Officer), published as a claude.ai artifact.",
+  "scripts": {
+    "build": "node build.js",
+    "record": "node build.js --record",
+    "test": "node build.js && node test.js"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

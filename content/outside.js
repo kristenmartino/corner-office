@@ -1,0 +1,35 @@
+// Links into the other study apps. Link, never copy (Decision 22 and the topic homes in claude/study-apps-index.md).
+// Each address must be checked in that app's repo before it is added here (Measured, with the date and commit).
+// build.js refuses a lesson or sim link whose key is not here.
+'use strict';
+const DR = 'https://claude.ai/artifact/1kZMmGtxwBPidFEo3Uwfea',   // Dry Run
+  GC = 'https://claude.ai/artifact/FA9wJXoytrZgYyirLzyhtC',        // Going Concern
+  RR = 'https://claude.ai/artifact/KykV6ysX5EGn7ayaYZt6xy',        // Run Rate
+  NS = 'https://claude.ai/artifact/1FgmjeWp3ourKLbQcoEDVA',        // North Star
+  DD = 'https://claude.ai/artifact/9C4aqQE9MdSVUc8s8tY6gh',        // Due Diligence
+  BS = 'https://claude.ai/artifact/NcnNXDQ9Q86Lppapc1VSUW',        // Bench Strength
+  TP = 'https://claude.ai/artifact/GrsGQNfo6gq52VaAbfGViN',        // Throughput
+  BR = 'https://claude.ai/artifact/QbeJDU4G7k8QAM4pEM5DJw';        // Blast Radius
+module.exports = {
+  // Chair-specific first-90-days packets (ids Read Nov 30: Bench Strength main 76c1ee9, Due Diligence f72be1f, North Star
+  // 9cc48d7; route #packet-<id>, as each app's router builds it).
+  'bs-bn-1': ['Bench Strength: First 90 days as Chief Human Resources Officer (BN-1)', BS + '#packet-bn-1'],
+  'dd-dg-1': ['Due Diligence: First 90 days as Chief Risk Officer (DG-1)', DD + '#packet-dg-1'],
+  'ns-ns-1': ['North Star: First 90 days as Chief Product Officer (NS-1)', NS + '#packet-ns-1'],
+  // Bench Strength lessons (ids Read at 76c1ee9, Nov 30; router accepts #lesson-<id>).
+  'bs-bcc1-4': ['Bench Strength: CEO and executive succession (bcc1-4)', BS + '#lesson-bcc1-4'],
+  'bs-chr1-2': ['Bench Strength: Reporting lines and the partnership with the CEO and the Chief Financial Officer (chr1-2)', BS + '#lesson-chr1-2'],
+  // Blast Radius lessons (ids Read at ac9e11a, Nov 30; route #lesson-<id>).
+  'br-bd-1': ['Blast Radius: Oversight and management: what the board needs from you (bd-1)', BR + '#lesson-bd-1'],
+  'br-bd-2': ['Blast Radius: The strategy one-pager (bd-2)', BR + '#lesson-bd-2'],
+  'br-bd-3': ['Blast Radius: The quarterly board update (bd-3)', BR + '#lesson-bd-3'],
+  // Throughput lessons (ids Read at bb7e826, Nov 30; route #lesson-<id>).
+  'tp-coo1-1': ['Throughput: The operating rhythm: day, week, month, quarter (coo1-1)', TP + '#lesson-coo1-1'],
+  // Run Rate lessons (ids Read at 9130d4e, Nov 30; route #lesson-<id>).
+  'rr-ar1-1': ['Run Rate: From the board target to bookings (ar1-1)', RR + '#lesson-ar1-1'],
+  'rr-ar1-5': ['Run Rate: Sign-off with finance, and what the board sees (ar1-5)', RR + '#lesson-ar1-5'],
+  // Going Concern decks (ids Read in its published-ids.json at bfb56d7, Nov 30; route #deck-<id>).
+  'gc-strategy': ['Going Concern: Strategy deck', GC + '#deck-strategy'],
+  'gc-deals': ['Going Concern: Deals deck (valuation and M&A)', GC + '#deck-deals']
+};
+Object.defineProperty(module.exports, 'BASES', { value: { DR, GC, RR, NS, DD, BS, TP, BR }, enumerable: false });

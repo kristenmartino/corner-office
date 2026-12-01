@@ -1,0 +1,83 @@
+{
+ "note": "Link ids already published (lanes, sections, craft, sims, lessons, questions, cards, decks, games). Links from other apps depend on them; never remove or rename one. Run `node build.js --record` after a publish.",
+ "lanes": [
+  "chief-executive-officer",
+  "chief-strategy-officer",
+  "chief-transformation-officer",
+  "boardroom"
+ ],
+ "sections": [
+  "chief-executive-officer-first-90-days",
+  "chief-executive-officer-capital-sim",
+  "chief-strategy-officer-strategy-process"
+ ],
+ "craft": [],
+ "sims": [],
+ "lessons": [
+  "fnd1-1",
+  "fnd1-2",
+  "fnd1-3",
+  "fnd1-4",
+  "fnd1-5",
+  "stp1-1",
+  "stp1-2",
+  "stp1-3",
+  "stp1-4",
+  "stp1-5"
+ ],
+ "questions": [
+  "FND1-01",
+  "FND1-02",
+  "FND1-03",
+  "FND1-04",
+  "FND1-05",
+  "FND1-06",
+  "FND1-07",
+  "FND1-08",
+  "FND1-09",
+  "FND1-10",
+  "FND1-11",
+  "FND1-12",
+  "STP1-01",
+  "STP1-02",
+  "STP1-03",
+  "STP1-04",
+  "STP1-05",
+  "STP1-06",
+  "STP1-07",
+  "STP1-08",
+  "STP1-09",
+  "STP1-10",
+  "STP1-11",
+  "STP1-12"
+ ],
+ "cards": [
+  "FND1C-01",
+  "FND1C-02",
+  "FND1C-03",
+  "FND1C-04",
+  "FND1C-05",
+  "FND1C-06",
+  "FND1C-07",
+  "FND1C-08",
+  "FND1C-09",
+  "FND1C-10",
+  "STP1C-01",
+  "STP1C-02",
+  "STP1C-03",
+  "STP1C-04",
+  "STP1C-05",
+  "STP1C-06",
+  "STP1C-07",
+  "STP1C-08",
+  "STP1C-09",
+  "STP1C-10"
+ ],
+ "decks": [
+  "fnd1",
+  "stp1"
+ ],
+ "games": [
+  "CXN-1"
+ ]
+}
