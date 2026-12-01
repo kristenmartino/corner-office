@@ -37,15 +37,18 @@ module.exports = {
       { id: 'investors', title: 'Investors, stakeholders and crises', kind: 'Deck', deck: 'ivc1', phase: 2 }
     ],
     'chief-strategy-officer': [
-      { id: 'strategy-process', title: 'The strategy process', kind: 'Deck', deck: 'stp1', phase: 1 }
+      { id: 'strategy-process', title: 'The strategy process', kind: 'Deck', deck: 'stp1', phase: 1 },
+      // Phase 3 outline approved Nov 30 (claude/corner-office-phase3-proposal.md); 3a.
+      { id: 'markets', title: 'Competitive and market analysis for executives', kind: 'Deck', deck: 'cmk1', phase: 3 },
+      { id: 'scenarios', title: 'Scenarios and strategic options', kind: 'Deck', deck: 'scn1', phase: 3 },
+      { id: 'portfolio', title: 'Portfolio strategy and corporate development', kind: 'Deck', deck: 'pcd1', phase: 3 },
+      { id: 'execution', title: 'Strategy execution and OKRs', kind: 'Deck', deck: 'exe1', phase: 3 },
+      { id: 'chair', title: 'The Chief Strategy Officer chair', kind: 'Deck', deck: 'cso1', phase: 3 }
     ]
   },
   // Planned topics shown on a lane screen until they are built. Text only: no link ids. From the plan's lanes and phases
   // (Read, claude/general-management-app-plan.md).
   planned: {
-    'chief-strategy-officer': [
-      { title: 'Market analysis, scenarios and options, portfolio and corporate development, strategy execution', kind: 'Decks', phase: 3 }
-    ],
     'chief-transformation-officer': [
       { title: 'The transformation office, value tracking, cost transformation, turnarounds, change at scale', kind: 'Decks', phase: 3 },
       { title: 'Transformation value tracking', kind: 'Simulation', phase: 3 }

@@ -70,7 +70,8 @@ const BLOOM = ['Remember', 'Understand', 'Apply', 'Analyze', 'Evaluate', 'Create
 // Phase 1 outline approved Nov 30 (claude/corner-office-phase1-proposal.md): fnd1 5 lessons / 12 questions / 10 cards; stp1 the same.
 const F5 = { counts: [3, 3, 2, 2, 2], cards: 10 }, F4 = { counts: [3, 3, 2, 2], cards: 8 };
 // Phase 2 outline approved Nov 30 (claude/corner-office-phase2-proposal.md): dir1, pnl1, ivc1 four lessons; cpa1, xtm1, cbd1 five.
-const OUTLINE = { fnd1: F5, stp1: F5, dir1: F4, cpa1: F5, xtm1: F5, cbd1: F5, pnl1: F4, ivc1: F4 };
+// Phase 3 outline approved Nov 30 (claude/corner-office-phase3-proposal.md): 3a cmk1, scn1, exe1, cso1 four lessons; pcd1 five.
+const OUTLINE = { fnd1: F5, stp1: F5, dir1: F4, cpa1: F5, xtm1: F5, cbd1: F5, pnl1: F4, ivc1: F4, cmk1: F4, scn1: F4, pcd1: F5, exe1: F4, cso1: F4 };
 const TIER = /\([^()]*\b(Read|Relayed|Inferred|Computed)\b[^()]*\)\s*$/;
 const words = s => String(s || '').trim().split(/\s+/).filter(Boolean).length;
 const outLink = k => { if (!OUT[k]) { errors.push('unknown outside link ' + k); return null; } return OUT[k]; };
