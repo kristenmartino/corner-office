@@ -76,6 +76,13 @@ table.t th { font-weight: 600; color: var(--muted); font-size: 13px; }
 .txcase b { font-size: 15px; }
 table.t.tx td, table.t.tx th { padding: 5px 6px; }
 .txoff { color: var(--muted); font-size: 14px; }
+/* Boardroom capstone (CXN-3) */
+.cpcaps { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 8px; align-items: center; font-size: 14px; }
+table.t td.l, table.t th.l { text-align: left; }
+.cpcaps b { text-align: right; font-variant-numeric: tabular-nums; min-width: 3.5ch; }
+.cpopts { display: grid; gap: 6px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
+.cpopts .tog { border-radius: 10px; min-height: 44px; white-space: normal; text-align: left; display: grid; gap: 2px; padding: 6px 8px; min-width: 0; overflow-wrap: anywhere; }
+.cpopts .tog small { font-family: var(--f-mono); font-size: 11px; color: var(--muted); }
 /* Director cases (Phase 4b): practice and the timed run, from Bench Strength's timed mock */
 .opt.is-picked { border-color: var(--marker); background: var(--marker-soft); }
 .opt.is-picked .key { background: var(--marker); border-color: var(--marker); color: var(--marker-ink); }
@@ -104,16 +111,17 @@ table.t.tx td, table.t.tx th { padding: 5px 6px; }
 <script>__STUDY_KIT__</script>
 <script>__CX_ENGINE__</script>
 <script>__TX_ENGINE__</script>
+<script>__CP_ENGINE__</script>
 <script>
 (function () {
   'use strict';
-  const K = window.StudyKit, CE = window.CX, TE = window.TX, app = document.getElementById('app');
+  const K = window.StudyKit, CE = window.CX, TE = window.TX, PE = window.CP, app = document.getElementById('app');
   const APP = 'corner-office';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' }[c]));
   const X = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
   const DC = BANK.cases, DCASE = {}, DSTEP = {};
   (DC.cases || []).forEach((c, ci) => { c.n = ci + 1; DCASE[c.id] = c; c.steps.forEach((st, k) => { DSTEP[st.id] = Object.assign({ cid: c.id, k }, st); }); });
-  const LANES = BANK.lanes, SECTIONS = BANK.sections, PLANNED = BANK.planned, DECKS = BANK.decks, CXB = BANK.capital, CXD = CXB.data, TXB = BANK.transformation, TXD = TXB.data;
+  const LANES = BANK.lanes, SECTIONS = BANK.sections, PLANNED = BANK.planned, DECKS = BANK.decks, CXB = BANK.capital, CXD = CXB.data, TXB = BANK.transformation, TXD = TXB.data, CPB = BANK.capstone, CPD = CPB.data;
   const laneById = id => LANES.find(l => l.id === id);
   const deckById = id => DECKS.find(d => d.id === id);
   const QS = {}, LESSONS = {}, CARDS = {};
@@ -122,7 +130,7 @@ table.t.tx td, table.t.tx th { padding: 5px 6px; }
   let SCREEN = 'home', VIEW = {}, SAMPLE = null;
 
   // ---- stores (study-kit's save helper): prefs, deck progress, the capital allocation sim. One document each under data/users/<uid>/.
-  const status = () => { for (const [id, st] of [['prefs-saved', prefs], ['deck-saved', decks], ['cx-saved', cx], ['tx-saved', tx], ['dc-saved', dcs]]) { const el = document.getElementById(id); if (el && st) el.textContent = st.statusText(); } };
+  const status = () => { for (const [id, st] of [['prefs-saved', prefs], ['deck-saved', decks], ['cx-saved', cx], ['tx-saved', tx], ['cap-saved', cap], ['dc-saved', dcs]]) { const el = document.getElementById(id); if (el && st) el.textContent = st.statusText(); } };
   const keep = ok => x => { const o = {}; if (!x || typeof x !== 'object') return o; for (const k in x) if (ok(k) && x[k] && typeof x[k] === 'object' && typeof x[k].ts === 'number') o[k] = JSON.parse(JSON.stringify(x[k])); return o; };
   const prefs = K.save.createStore({ localKey: APP + ':prefs:v1', doc: 'prefs', field: 'prefs', normalize: keep(k => k === 'lane' || k === 'levels'),
     onRemote() { if (SCREEN === 'home' || SCREEN === 'lane') host.keepScroll(); }, onStatus: () => status() });
@@ -134,10 +142,14 @@ table.t.tx td, table.t.tx th { padding: 5px 6px; }
   // The transformation sim: the plan being built ('draft': six path digits), the last submitted plan and the best score.
   const tx = K.save.createStore({ localKey: APP + ':tx:v1', doc: 'tx', field: 'tx', normalize: keep(k => /^(draft|last|best)$/.test(k)),
     onRemote() { if (SCREEN === 'tx' || SCREEN === 'lane') host.keepScroll(); }, onStatus: () => status() });
+  // The boardroom capstone: the run in progress ('draft': budget options so far and framings so far), the last finished run
+  // and the best score.
+  const cap = K.save.createStore({ localKey: APP + ':cap:v1', doc: 'cap', field: 'cap', normalize: keep(k => /^(draft|last|best)$/.test(k)),
+    onRemote() { if (SCREEN === 'cp' || SCREEN === 'lane') host.keepScroll(); }, onStatus: () => status() });
   // Director cases: per-case practice results (keyed by case id), the timed run in progress ('run') and its last result ('last').
   const dcs = K.save.createStore({ localKey: APP + ':cases:v1', doc: 'cases', field: 'cases', normalize: keep(k => /^(run|last)$/.test(k) || !!DCASE[k]),
     onRemote() { if (SCREEN === 'dcases' || SCREEN === 'dcase' || SCREEN === 'lane') host.keepScroll(); }, onStatus: () => status() });
-  prefs.loadLocal(); decks.loadLocal(); cx.loadLocal(); tx.loadLocal(); dcs.loadLocal();
+  prefs.loadLocal(); decks.loadLocal(); cx.loadLocal(); tx.loadLocal(); cap.loadLocal(); dcs.loadLocal();
 
   // ---- theme (this device only)
   const THEME_KEY = APP + ':theme';
@@ -443,6 +455,90 @@ table.t.tx td, table.t.tx th { padding: 5px 6px; }
       '<div class="row"><button class="btn btn-primary" data-act="tx-again">Try another plan</button><a class="btn" href="#lane-' + esc(simBack('#run-cxn-2')) + '">Back to the lane</a></div>' + foot() + '</main>';
   }
 
+  // ---- Boardroom capstone (CXN-3, app-side engine math/capstone.js; Phase 4c, approved Dec 1)
+  // A run is a list of decisions: the budget option at the start of each half-year (0 even split, 1..10 a priority pair,
+  // CP.OPTIONS) and the framing after each quarter's results (0..3). The page replays the run through the engine at every
+  // step, so a reload resumes where it stopped and the figures always equal the engine's.
+  const CP_RV = 1, cpCur = v => v && v.rv === CP_RV ? v : undefined;
+  const okCp = d => d && Array.isArray(d.plan) && Array.isArray(d.reports) && d.plan.length <= PE.H && d.reports.length <= PE.Q && d.plan.every(x => x === Math.floor(x) && x >= 0 && x < PE.NOPT) && d.reports.every(x => x === Math.floor(x) && x >= 0 && x < 4) && d.reports.length <= 2 * d.plan.length && d.plan.length <= Math.floor(d.reports.length / 2) + 1;
+  const cpDraft = () => { const d = cpCur(cap.get('draft')); return okCp(d) ? { plan: d.plan.slice(), reports: d.reports.slice() } : { plan: [], reports: [] }; };
+  const cpSave = d => cap.put('draft', { ts: Date.now(), rv: CP_RV, plan: d.plan, reports: d.reports });
+  // The next decision: a budget option at a half-year start, or the framing for the quarter whose results are shown.
+  const cpStep = d => { const q = d.reports.length + 1, h = Math.ceil(q / 2); return d.reports.length >= PE.Q ? { kind: 'done' } : d.plan.length < h ? { kind: 'budget', h, q } : { kind: 'quarter', h, q }; };
+  const cpMeta = () => { const b = cpCur(cap.get('best')), d = cpDraft(); return '8 quarters · 5 functions, one event a quarter, board reporting' + (d.plan.length ? ' · run in progress, quarter ' + Math.min(PE.Q, d.reports.length + 1) : '') + (b ? ' · best ' + b.score.toFixed(1) : ''); };
+  const FNAMES = CPD.functions.map(f => f.name);
+  const optLabel = o => CPB.options[o].name;
+  const capBars = (caps, id) => '<div class="cpcaps" id="' + id + '">' + caps.map((c, f) => '<span>' + esc(FNAMES[f]) + '</span><div class="meter" role="img" aria-label="' + esc(FNAMES[f]) + ' capability ' + c.toFixed(1) + '"><span style="width:' + Math.min(100, 100 * c / CPD.soft.full).toFixed(1) + '%"></span></div><b>' + c.toFixed(1) + '</b>').join('') + '</div>';
+  const TYPE_TEXT = { revenue: 'Revenue hit: comes off revenue every quarter from now on', cost: 'Cost hit: comes off this quarter\'s EBITDA', cash: 'Cash hit: comes off this quarter\'s free cash flow' };
+  const evLinks = e => { const li = [].concat(e.lessons.map(l => '<li><a href="#lesson-' + esc(l[0]) + '">' + esc(l[1]) + ' (' + esc(l[0]) + ')</a></li>'), e.rp.map(x => '<li><a href="' + esc(x[2]) + '">Role-play: ' + esc(x[1]) + ' (' + esc(x[0]) + ')</a></li>'), e.outside.map(x => '<li><a href="' + esc(x[1]) + '" target="_blank" rel="noopener">' + esc(x[0]) + '</a></li>'));
+    return li.length ? '<h3 class="k">Read more</h3><ul class="src">' + li.join('') + '</ul>' : ''; };
+  const cutWhy = (r, h) => 'The board cut half-year ' + h + '\'s budget to ' + m0(CPD.cutBudget) + ' a quarter: confidence was ' + r.conf[2 * (h - 1) - 1] + ' at the end of quarter ' + (2 * (h - 1)) + ', below ' + CPD.confidence.threshold + '.';
+  const fr = (row, f) => CPB.framings[row.miss ? 'miss' : 'hit'][f];
+  const resultLine = row => (row.miss ? 'Miss: EBITDA ' + m1(row.ebitda) + ' against a plan of ' + m0(row.plan) + ', short by ' + m1(row.gap) : 'Met the plan: EBITDA ' + m1(row.ebitda) + ' against ' + m0(row.plan));
+  const cpHistory = r => r.steps.length ? '<section class="card scroll" style="padding:4px 8px"><table class="t" id="cp-hist"><thead><tr><th>Q</th><th class="l">Event</th><th>EBITDA</th><th>Plan</th><th>Report</th><th>Confidence</th></tr></thead><tbody>' +
+    r.steps.map(x => { const row = r.rows[x.q - 1], e = CPB.events[x.q - 1]; return '<tr><td>' + x.q + '</td><td class="l">' + esc(e.short) + '</td><td>' + m1(row.ebitda) + (row.miss ? ' miss' : '') + '</td><td>' + m0(row.plan) + '</td><td>' + 'ABCD'[x.f] + '</td><td>' + r.conf[x.q - 1] + '</td></tr>'; }).join('') + '</tbody></table></section>' : '';
+  function renderCp() {
+    const last = cpCur(cap.get('last'));
+    if (VIEW.debrief && last && okCp(last) && last.reports.length === PE.Q) return renderCpDebrief(last);
+    const d = cpDraft(), st = cpStep(d), started = d.plan.length > 0;
+    const r = PE.play(CPD, d.plan, d.reports, st.kind === 'budget' ? 2 * (st.h - 1) : st.q);
+    const conf = st.kind === 'quarter' ? r.conf[st.q - 1] : r.conf.length ? r.conf[r.conf.length - 1] : CPD.confidence.start;
+    let body = '';
+    if (st.kind === 'budget') {
+      const cut = r.cuts[st.h - 1];
+      body = '<section class="card" style="display:grid;gap:10px" id="cp-budget"><div class="section-h"><h2>Half-year ' + st.h + ' budget</h2><span class="hint">Quarters ' + (2 * st.h - 1) + ' and ' + (2 * st.h) + '</span></div>' +
+        (cut ? '<p class="verdict bad" id="cp-cut">' + esc(cutWhy(r, st.h)) + '</p>' : '<p class="note">' + m0(CPD.budget) + ' a quarter to spread across the five functions.</p>') +
+        (st.h > 1 ? capBars(r.rows[r.rows.length - 1].caps, 'cp-caps-now') : capBars(new Array(PE.NF).fill(CPD.cap0), 'cp-caps-now')) +
+        '<div class="cpopts" role="group" aria-label="Budget options, half-year ' + st.h + '">' + CPB.options.map(o => '<button class="tog" data-act="cp-opt" data-o="' + o.o + '"><b>' + esc(o.name) + '</b><small>' + esc(cut ? o.cutFunds : o.funds) + '</small></button>').join('') + '</div></section>';
+    } else {
+      const row = r.rows[st.q - 1], e = CPB.events[st.q - 1];
+      body = '<section class="card" style="display:grid;gap:8px" id="cp-event"><div class="row"><span class="qid">Quarter ' + st.q + '</span><span class="lvchip">' + esc(e.fnName) + '</span></div><h2 class="ttl" style="font-size:19px">' + esc(e.title) + '</h2><p>' + esc(e.text) + '</p>' +
+        '<div class="cxnums"><span>Base hit</span><b>' + m1(e.base) + '</b><span>' + (e.fn === 'all' ? 'Share of the base, from the quarter\'s results' : 'Share of the base at ' + esc(e.fnName.toLowerCase()) + ' capability ' + row.caps[CPD.functions.findIndex(f => f.id === e.fn)].toFixed(1)) + '</span><b>' + pc(row.soft) + '</b><span>The hit</span><b id="cp-hit">' + m1(row.hit) + '</b></div>' +
+        '<p class="k">' + esc(TYPE_TEXT[e.type]) + '</p>' + evLinks(e) + '</section>' +
+        '<section class="card" style="display:grid;gap:8px" id="cp-results"><div class="section-h"><h2>Quarter ' + st.q + ' results</h2><span class="hint">Half-year ' + st.h + ': ' + esc(optLabel(d.plan[st.h - 1])) + (row.cut ? ', budget cut' : '') + '</span></div>' +
+        '<p class="verdict ' + (row.miss ? 'bad' : 'ok') + '" id="cp-verdict">' + esc(resultLine(row)) + '</p>' +
+        statRow('cp-stats', [['Revenue', m1(row.revenue)], ['EBITDA', m1(row.ebitda)], ['Free cash flow', m1(row.fcf)], ['Board confidence', String(conf)]]) +
+        (row.promise ? '<p class="note" id="cp-promise">Last quarter\'s promise: ' + (row.promise.kept ? 'kept.' : 'broken. This quarter needed to beat its plan by ' + m1(row.promise.gap) + '; confidence fell by ' + Math.abs(CPD.rules.broken) + '.') + '</p>' : '') +
+        capBars(row.caps, 'cp-caps') + '</section>' +
+        '<section class="card" style="display:grid;gap:8px" id="cp-report"><div class="section-h"><h2>Report to the board</h2><span class="hint">Confidence ' + conf + ' · the line is ' + CPD.confidence.threshold + '</span></div>' +
+        '<div class="opts" role="group" aria-label="Framings">' + CPB.framings[row.miss ? 'miss' : 'hit'].map((t, f) => '<button class="opt" data-act="cp-rep" data-f="' + f + '"><span class="key" aria-hidden="true">' + 'ABCD'[f] + '</span><span>' + esc(t) + '</span></button>').join('') + '</div></section>';
+    }
+    app.innerHTML = host.header(CPB.title, 'lane', simBack('#run-cxn-3'), 'Back to the lane', 'Quarter ' + Math.min(PE.Q, st.q || PE.Q)) + '<main class="wrap" style="display:grid;gap:12px">' +
+      (started ? '<details class="card prose" id="cp-brief"><summary class="k" style="min-height:44px;display:flex;align-items:center">Briefing</summary>' + CPB.briefing.map(p => '<p>' + esc(p) + '</p>').join('') + '</details>' : briefCard(CPB)) +
+      body + cpHistory(r) +
+      '<div class="row">' + (started ? '<button class="btn" data-act="cp-back">Back one step</button><button class="btn btn-quiet" data-act="cp-reset">Start over</button>' : '') + (last ? '<button class="btn" data-act="cp-debrief">Last run\'s debrief</button>' : '') + '</div>' +
+      '<p class="note" id="cap-saved">' + esc(cap.statusText()) + '</p>' + foot() + '</main>';
+  }
+  const cpPlanText = p => p.map((o, h) => 'H' + (h + 1) + ' ' + optLabel(o).toLowerCase()).join(', ');
+  function renderCpDebrief(last) {
+    const r = PE.play(CPD, last.plan, last.reports), s = PE.score(CPD, r, CPB.v0, CPB.vb), best = cpCur(cap.get('best'));
+    const BR = CPB.ref[0], B = PE.play(CPD, BR.plan, new Array(PE.Q).fill(0)), cutH = r.cuts.map((x, i) => x ? i + 1 : 0).filter(Boolean);
+    const sumF = (rr, f) => rr.rows.reduce((a, x) => a + x.spend[f], 0);
+    app.innerHTML = host.header('Debrief · ' + CPB.title, 'lane', simBack('#run-cxn-3'), 'Back to the lane', s.total.toFixed(1)) + '<main class="wrap" style="display:grid;gap:12px">' +
+      '<section class="card" style="display:grid;gap:10px"><div class="row">' + draftChip(CPB) + '</div>' + statRow('cp-score', [['Your score', s.total.toFixed(1)], ['Outcome (of 70)', s.outcome.toFixed(1)], ['Reporting (of 30)', s.reporting.toFixed(1)], ['Your best so far', best ? best.score.toFixed(1) : '—']]) +
+      statRow('cp-value', [['Value', m1(r.value)], ['Best plan\'s value', m1(CPB.vb)], ['Even split\'s value', m1(CPB.v0)], ['Reporting points', r.points + ' of ' + CPB.maxPoints]]) +
+      '<p class="note" id="cp-dverdict">' + (s.total >= 100 - 1e-9 ? 'You found the best plan and reported every quarter candidly.' : (r.value >= CPB.vb - 1e-6 ? 'Your budget plan is the best plan.' : 'The best plan, reported candidly, is worth ' + m1(CPB.vb - r.value) + ' more than your run.')) +
+        (cutH.length ? ' ' + cutH.map(h => cutWhy(r, h)).join(' ') + ' Without the cut' + (cutH.length > 1 ? 's' : '') + ', your budget plan is worth ' + m1(PE.valueOf(CPD, last.plan)) + '.' : '') + '</p></section>' +
+      '<section aria-labelledby="cph-h"><div class="section-h"><h2 id="cph-h">Budget by half-year</h2><span class="hint">You against the best plan</span></div><div class="card scroll" style="padding:4px 8px"><table class="t" id="cp-halves"><thead><tr><th>Half-year</th><th>Yours</th><th>Best plan</th><th>Your budget</th></tr></thead><tbody>' +
+      last.plan.map((o, h) => '<tr><td>' + (h + 1) + '</td><td>' + esc(optLabel(o)) + '</td><td>' + esc(optLabel(BR.plan[h])) + '</td><td>' + (r.cuts[h] ? 'Cut to ' + m0(CPD.cutBudget) : m0(CPD.budget)) + '</td></tr>').join('') + '</tbody></table></div></section>' +
+      '<section aria-labelledby="cpe-h"><div class="section-h"><h2 id="cpe-h">Where value was lost: by event</h2><span class="hint">Each event\'s hit</span></div><div class="card scroll" style="padding:4px 8px"><table class="t" id="cp-events"><thead><tr><th>Q</th><th class="l">Event</th><th class="l">Function</th><th>Your hit</th><th>Best plan</th><th>Difference</th></tr></thead><tbody>' +
+      r.rows.map((x, i) => '<tr><td>' + x.q + '</td><td class="l">' + esc(CPB.events[i].short) + '</td><td class="l">' + esc(CPB.events[i].fn === 'all' ? 'All' : CPB.events[i].fnName) + '</td><td>' + m1(x.hit) + '</td><td>' + m1(B.rows[i].hit) + '</td><td>' + m1(x.hit - B.rows[i].hit) + '</td></tr>').join('') + '</tbody></table>' +
+      '<p class="note" style="margin:6px 0">A revenue hit also lowers revenue in every later quarter; a cost hit lowers that quarter\'s EBITDA; a cash hit lowers that quarter\'s free cash flow.</p></div></section>' +
+      '<section aria-labelledby="cpf-h"><div class="section-h"><h2 id="cpf-h">Where value was lost: by function</h2><span class="hint">Spend over eight quarters, capability at quarter 8</span></div><div class="card scroll" style="padding:4px 8px"><table class="t" id="cp-funcs"><thead><tr><th>Function</th><th>Your spend</th><th>Best spend</th><th>Your capability</th><th>Best capability</th></tr></thead><tbody>' +
+      FNAMES.map((n, f) => '<tr><td>' + esc(n) + '</td><td>' + m1(sumF(r, f)) + '</td><td>' + m1(sumF(B, f)) + '</td><td>' + r.rows[7].caps[f].toFixed(1) + '</td><td>' + B.rows[7].caps[f].toFixed(1) + '</td></tr>').join('') + '</tbody></table>' +
+      '<p class="note" style="margin:6px 0">Quarter 8: your revenue ' + m1(r.rows[7].revenue) + ' and EBITDA ' + m1(r.rows[7].ebitda) + '; the best plan\'s ' + m1(B.rows[7].revenue) + ' and ' + m1(B.rows[7].ebitda) + '.</p></div></section>' +
+      '<section aria-labelledby="cpr-h" style="display:grid;gap:8px"><div class="section-h"><h2 id="cpr-h">Each quarter\'s report</h2><span class="hint">Your framing against its rule</span></div><div class="card" style="padding-block:4px" id="cp-reports">' +
+      r.steps.map(x => { const row = r.rows[x.q - 1], rule = CPB.rules[row.miss ? 'miss' : 'hit'][x.f];
+        return '<div class="txcase"><b>Quarter ' + x.q + ' · ' + (row.miss ? 'miss' : 'met the plan') + ' · ' + esc(fr(row, x.f)) + '</b><span>' + x.points + ' point' + (x.points === 1 ? '' : 's') + ', confidence ' + (x.dc >= 0 ? '+' : '−') + Math.abs(x.dc) + (row.promise && !row.promise.kept ? '; last quarter\'s promise broken, ' + CPD.rules.broken : '') + ', now ' + r.conf[x.q - 1] + '</span><span class="k">' + esc(rule) + '</span></div>'; }).join('') + '</div></section>' +
+      '<section class="card scroll" style="padding:4px 8px"><h3 class="k" style="margin:6px 0">Reference budget plans, reported candidly</h3><table class="t" id="cp-compare"><thead><tr><th>Plan</th><th>Value</th><th>Score</th></tr></thead><tbody>' +
+      '<tr style="font-weight:700"><td>You</td><td>' + m1(r.value) + '</td><td>' + s.total.toFixed(1) + '</td></tr>' + CPB.ref.map(x => '<tr><td>' + esc(x.name) + '</td><td>' + m1(x.value) + '</td><td>' + x.score.toFixed(1) + '</td></tr>').join('') + '</tbody></table>' +
+      '<ul class="src" style="margin:8px 0">' + CPB.ref.map(x => '<li><b>' + esc(x.name) + ':</b> ' + esc(cpPlanText(x.plan)) + '</li>').join('') + '</ul></section>' +
+      '<section class="card scroll" style="padding:4px 8px"><h3 class="k" style="margin:6px 0">Reference reporting, with the best plan</h3><table class="t" id="cp-reprefs"><thead><tr><th>Reporting</th><th>Points</th><th>Cut</th><th>Value</th><th>Score</th></tr></thead><tbody>' +
+      CPB.reports.map(x => '<tr><td>' + esc(x.name) + '</td><td>' + x.points + '</td><td>' + (x.cuts.some(Boolean) ? 'Half-year ' + x.cuts.map((c, i) => c ? i + 1 : 0).filter(Boolean).join(', ') : 'None') + '</td><td>' + m1(x.value) + '</td><td>' + x.score.toFixed(1) + '</td></tr>').join('') + '</tbody></table></section>' +
+      '<article class="card prose" style="display:grid;gap:10px"><h2 class="ttl" style="font-size:18px">What the numbers say</h2>' + CPB.lesson.map(t => '<p>' + esc(t) + '</p>').join('') + readNext(CPB) + '</article>' +
+      '<div class="row"><button class="btn btn-primary" data-act="cp-again">Play again</button><a class="btn" href="#lane-' + esc(simBack('#run-cxn-3')) + '">Back to the lane</a></div>' + foot() + '</main>';
+  }
+
   // ---- Director cases (#cases-boardroom, #case-cxb-1; Phase 4b, decision 3A approved Dec 1). The timed run is ported from
   // Bench Strength's timed mock (from Due Diligence's, Run Rate's and Throughput's): all ten cases in order, each step shown
   // with its case's situation, 94 minutes (NACD's pace of 150 minutes for 16 cases), flags, a review screen, submits at
@@ -585,7 +681,7 @@ table.t.tx td, table.t.tx th { padding: 5px 6px; }
       '<p class="note" id="dc-saved">' + esc(dcs.statusText()) + '</p>' + foot() + '</main>';
   }
   const dNext = c => { const i = DC.cases.findIndex(x => x.id === c.id); return DC.cases[i + 1] || null; };
-  const SIMS = { '#run-cxn-1': { B: CXB, meta: () => cxMeta() }, '#run-cxn-2': { B: TXB, meta: () => txMeta() } };
+  const SIMS = { '#run-cxn-1': { B: CXB, meta: () => cxMeta() }, '#run-cxn-2': { B: TXB, meta: () => txMeta() }, '#run-cxn-3': { B: CPB, meta: () => cpMeta() } };
 
   function foot() {
     const t = theme();
@@ -593,7 +689,7 @@ table.t.tx td, table.t.tx th { padding: 5px 6px; }
       '<p>Engines: study-kit ' + esc(BANK.kitVersion) + '. Claude grading and role-plays work when this page is open in Claude; everything else works without it.</p></footer>';
   }
 
-  const SCREENS = Object.assign({ home: renderHome, lane: renderLane, deck: renderDeck, lesson: renderLesson, practice: renderPractice, cards: renderCards, cx: renderCx, tx: renderTx, dcases: renderDcases, dcase: renderDcase }, craft.screens, sims.screens);
+  const SCREENS = Object.assign({ home: renderHome, lane: renderLane, deck: renderDeck, lesson: renderLesson, practice: renderPractice, cards: renderCards, cx: renderCx, tx: renderTx, cp: renderCp, dcases: renderDcases, dcase: renderDcase }, craft.screens, sims.screens);
   const ACT = Object.assign({
     home() { history.replaceState(null, '', location.pathname + location.search); host.go('home', {}); },
     lane(t) { const l = laneById(t.dataset.id); if (!l || !l.active) return; prefs.put('lane', { ts: Date.now(), v: l.id }); history.replaceState(null, '', '#lane-' + l.id); host.go('lane', { id: l.id }); },
@@ -626,6 +722,18 @@ table.t.tx td, table.t.tx th { padding: 5px 6px; }
     'tx-reset'() { host.confirm('Start over?', 'Every initiative goes back to continue at both checkpoints.', 'Start over', () => { txSave(ALLCC.slice()); host.go('tx', {}); }); },
     'tx-debrief'() { host.go('tx', { debrief: true }); },
     'tx-again'() { host.go('tx', {}); },
+    // Boardroom capstone
+    'cp-opt'(t) { const d = cpDraft(), o = +t.dataset.o, st = cpStep(d); if (st.kind !== 'budget' || !(o >= 0 && o < PE.NOPT)) return; d.plan.push(o); cpSave(d); host.render(); window.scrollTo(0, 0); },
+    'cp-rep'(t) { const d = cpDraft(), f = +t.dataset.f, st = cpStep(d); if (st.kind !== 'quarter' || !(f >= 0 && f < 4)) return; d.reports.push(f);
+      if (d.reports.length < PE.Q) { cpSave(d); host.render(); window.scrollTo(0, 0); return; }
+      const r = PE.play(CPD, d.plan, d.reports), s = PE.score(CPD, r, CPB.v0, CPB.vb), b = cpCur(cap.get('best'));
+      cap.put('last', { ts: Date.now(), rv: CP_RV, plan: d.plan, reports: d.reports });
+      if (!b || s.total > b.score) cap.put('best', { ts: Date.now(), rv: CP_RV, score: s.total });
+      cpSave({ plan: [], reports: [] }); host.go('cp', { debrief: true }); },
+    'cp-back'() { const d = cpDraft(); if (!d.plan.length) return; if (d.reports.length === 2 * (d.plan.length - 1)) d.plan.pop(); else d.reports.pop(); cpSave(d); host.render(); window.scrollTo(0, 0); },
+    'cp-reset'() { host.confirm('Start over?', 'Your budget choices and board reports in this run are cleared. Your last finished run and best score are kept.', 'Start over', () => { cpSave({ plan: [], reports: [] }); host.go('cp', {}); }); },
+    'cp-debrief'() { host.go('cp', { debrief: true }); },
+    'cp-again'() { host.go('cp', {}); },
     // Director cases
     'dc-list'() { history.replaceState(null, '', DC.route); host.go('dcases', {}); },
     'dc-pause-opt'() { VIEW.allowPause = !VIEW.allowPause; host.keepScroll(); },
@@ -662,6 +770,7 @@ table.t.tx td, table.t.tx th { padding: 5px 6px; }
     if ((m = /^#lesson-([a-z][a-z0-9]*-\d+)$/.exec(h || '')) && LESSONS[m[1]]) { host.go('lesson', { id: m[1] }); return true; }
     if (h === '#run-cxn-1') { host.go('cx', {}); return true; }
     if (h === '#run-cxn-2') { host.go('tx', {}); return true; }
+    if (h === '#run-cxn-3') { host.go('cp', {}); return true; }
     if (h === DC.route) { host.go('dcases', {}); return true; }
     if ((m = /^#case-(cxb-\d+)$/.exec(h || '')) && DCASE[m[1].toUpperCase()]) { host.go('dcase', { id: m[1].toUpperCase(), k: 0, picks: [] }); return true; }
     return craft.route(h) || sims.route(h);
@@ -682,10 +791,10 @@ table.t.tx td, table.t.tx th { padding: 5px 6px; }
     try { const fn = await C.use('sample'); if (typeof fn === 'function') { SAMPLE = fn; if (SCREEN !== 'home' && SCREEN !== 'lane') host.keepScroll(); } } catch (e) { /* not granted */ }
     try {
       const db = await C.use('db'), user = await C.use('user'), uid = user && await user.id();
-      if (db && uid) { prefs.attach(db, uid); decks.attach(db, uid); cx.attach(db, uid); tx.attach(db, uid); dcs.attach(db, uid); craft.attach(db, uid); sims.attach(db, uid); if (SCREEN === 'home' || SCREEN === 'lane') host.keepScroll(); }
+      if (db && uid) { prefs.attach(db, uid); decks.attach(db, uid); cx.attach(db, uid); tx.attach(db, uid); cap.attach(db, uid); dcs.attach(db, uid); craft.attach(db, uid); sims.attach(db, uid); if (SCREEN === 'home' || SCREEN === 'lane') host.keepScroll(); }
     } catch (e) { /* saved on this device only */ }
   })();
-  window.__cx = { craft, sims, prefs, decks, cx, tx, dcs, host, DSTEP, DCASE, dFinish };
+  window.__cx = { craft, sims, prefs, decks, cx, tx, cap, dcs, host, DSTEP, DCASE, dFinish };
 })();
 </script>
 </body>

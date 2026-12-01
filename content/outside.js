@@ -63,6 +63,13 @@ module.exports = {
   'bs-mar1-4': ['Bench Strength: Restructuring and reductions in force: selection criteria and notice laws (mar1-4)', BS + '#lesson-mar1-4'],
   'ns-dtp1-2': ['North Star: Why programs stall (dtp1-2)', NS + '#lesson-dtp1-2'],
   'ns-dtp1-5': ['North Star: Funding and governance (dtp1-5)', NS + '#lesson-dtp1-5'],
-  'tp-cpo1-3': ['Throughput: Savings finance will believe (cpo1-3)', TP + '#lesson-cpo1-3']
+  'tp-cpo1-3': ['Throughput: Savings finance will believe (cpo1-3)', TP + '#lesson-cpo1-3'],
+  // Phase 4c additions, the capstone's event cards (ids Read Dec 1: Run Rate 9130d4e, Throughput bb7e826, North Star
+  // 9cc48d7, Bench Strength 76c1ee9, Due Diligence f72be1f; route #lesson-<id> in each).
+  'rr-rn1-1': ['Run Rate: Start the renewal early (rn1-1)', RR + '#lesson-rn1-1'],
+  'tp-coo3-3': ['Throughput: Closing the gap: options and their cost (coo3-3)', TP + '#lesson-coo3-3'],
+  'ns-prm1-4': ['North Star: Communicating change and delay (prm1-4)', NS + '#lesson-prm1-4'],
+  'bs-eng1-3': ['Bench Strength: Retention levers (eng1-3)', BS + '#lesson-eng1-3'],
+  'dd-inv1-3': ['Due Diligence: Running an investigation: scope, independence and privilege (inv1-3)', DD + '#lesson-inv1-3']
 };
 Object.defineProperty(module.exports, 'BASES', { value: { DR, GC, RR, NS, DD, BS, TP, BR }, enumerable: false });

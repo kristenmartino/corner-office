@@ -33,7 +33,8 @@
   "chief-strategy-officer-role-plays",
   "chief-transformation-officer-cases",
   "chief-transformation-officer-role-plays",
-  "boardroom-director-cases"
+  "boardroom-director-cases",
+  "boardroom-capstone-sim"
  ],
  "craft": [
   "CX-1",
@@ -538,7 +539,8 @@
  ],
  "games": [
   "CXN-1",
-  "CXN-2"
+  "CXN-2",
+  "CXN-3"
  ],
  "cases": [
   "CXB-1",

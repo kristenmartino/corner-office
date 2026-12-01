@@ -1,0 +1,159 @@
+{
+  "company": "Larkfield Industrial",
+  "quarters": 8,
+  "functions": [
+    {
+      "id": "revenue",
+      "name": "Revenue"
+    },
+    {
+      "id": "operations",
+      "name": "Operations"
+    },
+    {
+      "id": "product",
+      "name": "Product"
+    },
+    {
+      "id": "people",
+      "name": "People"
+    },
+    {
+      "id": "risk",
+      "name": "Risk"
+    }
+  ],
+  "budget": 21,
+  "cutBudget": 14,
+  "decay": 0.7,
+  "cap0": 14,
+  "revenue0": 500,
+  "growth0": 0.01,
+  "gRevenue": 0.0003,
+  "gProduct": 0.0002,
+  "margin0": 0.18,
+  "mOps": 0.0004,
+  "turnover0": 5,
+  "tPeople": 0.1,
+  "fixedCash": 30,
+  "multiple": 7,
+  "soft": {
+    "full": 25,
+    "floor": 0.1
+  },
+  "events": [
+    {
+      "q": 1,
+      "id": "customer",
+      "fn": "revenue",
+      "type": "revenue",
+      "base": 25
+    },
+    {
+      "q": 2,
+      "id": "supplier",
+      "fn": "operations",
+      "type": "cost",
+      "base": 120
+    },
+    {
+      "q": 3,
+      "id": "launch",
+      "fn": "product",
+      "type": "revenue",
+      "base": 10
+    },
+    {
+      "q": 4,
+      "id": "engineers",
+      "fn": "people",
+      "type": "cost",
+      "base": 130
+    },
+    {
+      "q": 5,
+      "id": "ransomware",
+      "fn": "risk",
+      "type": "cost",
+      "base": 140
+    },
+    {
+      "q": 6,
+      "id": "compliance",
+      "fn": "risk",
+      "type": "cash",
+      "base": 110
+    },
+    {
+      "q": 7,
+      "id": "rates",
+      "fn": "operations",
+      "type": "cash",
+      "base": 40
+    },
+    {
+      "q": 8,
+      "id": "activist",
+      "fn": "all",
+      "type": "cash",
+      "base": 40,
+      "width": 20,
+      "mid": 0.5
+    }
+  ],
+  "plan": [
+    82,
+    83,
+    84,
+    85,
+    86,
+    87,
+    88,
+    89
+  ],
+  "confidence": {
+    "start": 60,
+    "threshold": 50,
+    "min": 0,
+    "max": 100
+  },
+  "rules": {
+    "miss": {
+      "a": [
+        3,
+        5
+      ],
+      "b": [
+        2,
+        -10
+      ],
+      "c": [
+        1,
+        -5
+      ],
+      "d": [
+        1,
+        0
+      ]
+    },
+    "hit": {
+      "a": [
+        3,
+        5
+      ],
+      "b": [
+        3,
+        5
+      ],
+      "c": [
+        3,
+        5
+      ],
+      "d": [
+        1,
+        0
+      ]
+    },
+    "broken": -15
+  }
+}

@@ -5,7 +5,9 @@
 // and says why, a draft surviving a reload, start over, best so far), the in-page confirm dialog, persistence after a
 // reload, study-kit's idle-write check against a database stand-in that sorts keys, and the director cases (Boardroom lane:
 // the section page, practice through every step of a case, the timed run with flags, review, submit, time-out and results
-// by competency group; with a fixture until the content lands: CASES_DIR=/tmp/fixture node build.js && node test.js).
+// by competency group; with a fixture until the content lands: CASES_DIR=/tmp/fixture node build.js && node test.js), and
+// the boardroom capstone CXN-3 (reference plans and reporting sequences played through the page equal the engine, the
+// budget cut fires and says why, back one step, a run resuming after a reload, start over, the lane link, the briefing).
 // The deck checks follow BANK.decks (fnd1 and stp1 once lanes.js places them), so they also run with no decks.
 // The stand-in lives in the test process (exposeBinding), so it survives the reload that plays the second device.
 // Native dialogs are stubbed to fail loudly: the claude.ai frame refuses window.confirm.
@@ -15,7 +17,7 @@ const fs = require('fs');
 const path = require('path');
 const { chromium } = (() => { try { return require('playwright'); } catch (e) { return require('/opt/npm-tools/node_modules/playwright'); } })();
 const { overflow, shell, WIDTHS, SCHEMES } = require('./vendor/study-kit/widths.js');
-const CE = require('./math/capital.js'), TE = require('./math/transformation.js');
+const CE = require('./math/capital.js'), TE = require('./math/transformation.js'), PE = require('./math/capstone.js');
 
 const SCRATCH = process.env.SCRATCH || require('os').tmpdir();
 // claude.ai serves the artifact body inside its own document; shell() reproduces that wrapper.
@@ -27,6 +29,7 @@ const URL = 'file://' + file;
 const BANK = JSON.parse(/const BANK = (.*?);<\/script>/s.exec(html)[1]);
 const CXB = BANK.capital, CXD = CXB.data, REF = k => CXB.ref.find(x => x.k === k);
 const TXB = BANK.transformation, TXD = TXB.data, TREF = k => TXB.ref.find(x => x.k === k);
+const CPB = BANK.capstone, CPD = CPB.data, CPREF = k => CPB.ref.find(x => x.k === k), CPREP = k => CPB.reports.find(x => x.k === k);
 const DC = BANK.cases, DSTEPS = [].concat(...(DC.cases || []).map(c => c.steps));
 const n2 = x => (x < 0 ? '−' : '') + Math.abs(x).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const OUTLINE = { fnd1: [5, 12, 10], stp1: [5, 12, 10], dir1: [4, 10, 8], cpa1: [5, 12, 10], xtm1: [5, 12, 10], cbd1: [5, 12, 10], pnl1: [4, 10, 8], ivc1: [4, 10, 8], cmk1: [4, 10, 8], scn1: [4, 10, 8], pcd1: [5, 12, 10], exe1: [4, 10, 8], cso1: [4, 10, 8], tfo1: [5, 12, 10], vcp1: [4, 10, 8], ctf1: [4, 10, 8], trn1: [5, 12, 10], xto1: [4, 10, 8] };
@@ -75,6 +78,25 @@ function ok(c, m) { if (c) pass++; else { fails.push(m); console.log('FAIL', m);
     await act(page, 'cx-submit');
     await page.waitForSelector('#cx-score');
     return (await page.locator('#cx-score .v').first().textContent()).trim();
+  };
+
+  // CXN-3: plays a run through the page, a budget option at each half-year start and a framing after each quarter;
+  // returns the debrief's total score text. opts.reloadAt: reload once after that many decisions and check the run resumes.
+  const playCp = async (page, plan, reports, opts) => {
+    await go(page, '', '.lanebtn'); await go(page, '#run-cxn-3', '#cp-budget, #cp-report');
+    if (await page.locator('[data-act="cp-back"]').count()) { await act(page, 'cp-reset'); await page.waitForSelector('.cfm'); await page.locator('[data-cfm="ok"]').click(); await page.waitForSelector('#cp-budget'); }
+    let n = 0;
+    for (let q = 1; q <= 8; q++) {
+      if (q % 2) { await page.locator('[data-act="cp-opt"][data-o="' + plan[(q - 1) / 2] + '"]').click(); n++; }
+      if (opts && opts.reloadAt === n) { await page.reload(); await page.waitForSelector('#cp-report');
+        ok(await page.locator('#cp-event .qid').textContent() === 'Quarter ' + q, 'capstone: a reload resumes the run at quarter ' + q); }
+      await page.waitForSelector('#cp-report');
+      if (opts && opts.check) await opts.check(page, q);
+      await page.locator('[data-act="cp-rep"][data-f="' + reports[q - 1] + '"]').click(); n++;
+      if (q < 8) await page.waitForSelector(q % 2 ? '#cp-report' : '#cp-budget');
+    }
+    await page.waitForSelector('#cp-score');
+    return (await page.locator('#cp-score .v').first().textContent()).trim();
   };
 
   // CXN-2: sets a plan (six path digits) through the two decision rows; reads it back; plays and submits it.
@@ -139,11 +161,16 @@ function ok(c, m) { if (c) pass++; else { fails.push(m); console.log('FAIL', m);
     await go(page, '#run-cxn-2', '#tx2-h'); await fit(page, tag + ' transformation plan');
     await playTx(page, TREF('best').plan); await fit(page, tag + ' transformation debrief');
     await playTx(page, TREF('all').plan); await fit(page, tag + ' transformation debrief, a plan over a cap');
+    await go(page, '#run-cxn-3', '#cp-budget, #cp-report'); await fit(page, tag + ' capstone start');
+    await playCp(page, CPREF('best').plan, CPREP('spin').seq, { check: async (pg, q) => { if (q === 7) { await pg.locator('#cp-brief summary').click(); await fit(pg, tag + ' capstone quarter 7 after the cut, briefing open'); } } });
+    await fit(page, tag + ' capstone debrief with a cut');
+    await go(page, '#run-cxn-3', '#cp-budget'); await page.locator('[data-act="cp-opt"][data-o="1"]').click(); await page.waitForSelector('#cp-report'); await fit(page, tag + ' capstone quarter 1');
+    await page.locator('[data-act="cp-rep"][data-f="0"]').click(); await page.waitForSelector('#cp-report'); await fit(page, tag + ' capstone quarter 2 with history');
     await go(page, '', '.lanebtn');
     await act(page, 'theme', scheme === 'dark' ? 'light' : 'dark');
     ok(await page.evaluate(() => document.documentElement.getAttribute('data-theme')) === (scheme === 'dark' ? 'light' : 'dark'), tag + ' theme switch sets data-theme');
     await fit(page, tag + ' home, forced other theme');
-    for (const h of ['#lane-chief-executive-officer', '#lane-chief-strategy-officer', '#lane-chief-transformation-officer', '#lane-boardroom', '#cases-boardroom', '#run-cxn-1', '#run-cxn-2'].concat(DC.placed ? ['#case-cxb-1'] : []).concat(BANK.decks.map(d => '#deck-' + d.id), lessonIds.slice(0, 2).map(id => '#lesson-' + id))) { await go(page, h); await fit(page, tag + ' forced other theme ' + h); }
+    for (const h of ['#lane-chief-executive-officer', '#lane-chief-strategy-officer', '#lane-chief-transformation-officer', '#lane-boardroom', '#cases-boardroom', '#run-cxn-1', '#run-cxn-2', '#run-cxn-3'].concat(DC.placed ? ['#case-cxb-1'] : []).concat(BANK.decks.map(d => '#deck-' + d.id), lessonIds.slice(0, 2).map(id => '#lesson-' + id))) { await go(page, h); await fit(page, tag + ' forced other theme ' + h); }
     await go(page, '#run-cxn-1', '[data-act="cx-debrief"]'); await act(page, 'cx-debrief'); await page.waitForSelector('#cx-score'); await fit(page, tag + ' capital debrief, forced other theme');
     await ctx.close();
   }
@@ -163,8 +190,8 @@ function ok(c, m) { if (c) pass++; else { fails.push(m); console.log('FAIL', m);
     ok(!/\b(CDO|CRO|CPO|CCO|CSO|CTO)\b/.test(text.replace(/\((CDO|CRO|CPO|CCO|CSO|CTO)\)/g, '')), 'no bare colliding acronyms on the home screen');
     await act(page, 'lane', 'boardroom'); await page.waitForSelector('.secrow');
     ok(/#lane-boardroom$/.test(page.url()), 'opening the Boardroom lane sets #lane-boardroom');
-    ok((await page.locator('.secrow[id]').evaluateAll(r => r.map(x => x.id))).join() === 'boardroom-director-cases', 'the Boardroom lane lists the director cases section');
-    ok((await page.locator('.planrow').evaluateAll(r => r.map(x => x.textContent))).length === 1 && /capstone/.test(await page.locator('.planrow').first().textContent()), 'the Boardroom capstone sim stays Planned, and the case row is gone from Planned');
+    ok((await page.locator('.secrow[id]').evaluateAll(r => r.map(x => x.id))).join() === 'boardroom-director-cases,boardroom-capstone-sim', 'the Boardroom lane lists the director cases and the capstone sim sections');
+    ok(await page.locator('.planrow').count() === 0 && (BANK.planned.boardroom || []).length === 0, 'Phase 4c: the Boardroom lane has nothing left in Planned');
     ok(DC.placed ? await page.locator('#boardroom-director-cases a.itemrow[href="#cases-boardroom"]').count() === 1 : /Planned/.test(await page.locator('#boardroom-director-cases').textContent()), 'the director cases row ' + (DC.placed ? 'links #cases-boardroom' : 'shows Planned until the five files land'));
     ok(!BARE(await page.locator('main').textContent()), 'no bare colliding acronyms on the Boardroom lane');
     await page.goto(URL); await page.waitForSelector('.lanebtn');
@@ -397,6 +424,74 @@ function ok(c, m) { if (c) pass++; else { fails.push(m); console.log('FAIL', m);
     await ctx.close();
   }
 
+  // ---- 2f. the boardroom capstone (CXN-3): the build compared every budget plan and every reporting sequence of the
+  // reference plans; reference runs through the page equal the engine; the budget cut fires and says why; back one step;
+  // a run resumes after a reload; start over; best so far; the lane link and the route
+  {
+    const { ctx, page } = await newPage();
+    const CAND = new Array(8).fill(0);
+    ok(CPB.compared === PE.COUNT && PE.COUNT === 14641 && CPB.seqCompared === CPB.ref.length * 65536, 'capstone: the build compared every budget plan (' + CPB.compared + ') and every reporting sequence of ' + CPB.ref.length + ' plans (' + CPB.seqCompared + ')');
+    const B0 = PE.play(CPD, CPREF('best').plan, CAND);
+    ok(Math.abs(B0.value - CPB.vb) < 1e-9 && Math.abs(CPREF('best').score - 100) < 1e-9 && !B0.cut, 'capstone: the bank\'s best plan is the engine\'s best and scores 100 with candid reporting');
+    ok(CPB.ref.every(x => { const r = PE.play(CPD, x.plan, CAND), s = PE.score(CPD, r, CPB.v0, CPB.vb); return Math.abs(r.value - x.value) < 1e-9 && Math.abs(s.total - x.score) < 1e-9; }), 'capstone: every reference budget plan replays in the engine');
+    ok(CPB.reports.every(x => { const r = PE.play(CPD, CPREF('best').plan, x.seq); return Math.abs(r.value - x.value) < 1e-9 && r.points === x.points && r.cuts.join() === x.cuts.join(); }), 'capstone: every reference reporting sequence replays in the engine');
+    await go(page, '#lane-boardroom', '.secrow');
+    ok(await page.locator('#boardroom-capstone-sim a.itemrow[href="#run-cxn-3"]').count() === 1, 'capstone: the Boardroom lane lists the sim in its section');
+    await page.locator('a.itemrow[href="#run-cxn-3"]').click(); await page.waitForSelector('#cp-budget');
+    ok(/#run-cxn-3$/.test(page.url()), 'capstone: the lane link opens #run-cxn-3');
+    const brief = await page.locator('main').textContent();
+    ok(CPB.briefing.every(p => brief.indexOf(p) !== -1) && !BARE(brief), 'capstone: briefing shown, no bare acronym');
+    ok(await page.locator('[data-act="cp-opt"]').count() === 11 && (await page.locator('[data-act="cp-opt"] b').allTextContents()).join('|') === CPB.options.map(o => o.name).join('|'), 'capstone: eleven budget options, each with what it funds');
+    ok(await page.locator('[data-act="cp-back"]').count() === 0 && await page.locator('#cp-event').count() === 0, 'capstone: no event is shown before the first budget choice');
+    // quarter 1: the event card and results equal the engine; back one step returns to the budget
+    await page.locator('[data-act="cp-opt"][data-o="1"]').click(); await page.waitForSelector('#cp-report');
+    const r1 = PE.play(CPD, [1], [], 1).rows[0];
+    ok((await page.locator('#cp-event h2').textContent()) === CPB.events[0].title && (await page.locator('#cp-hit').textContent()) === m1(r1.hit) && (await page.locator('#cp-stats .v').nth(1).textContent()) === m1(r1.ebitda), 'capstone: quarter 1 shows its event, the hit and EBITDA as the engine computes them');
+    ok((await page.locator('[data-act="cp-rep"]').allTextContents()).join('|') === CPB.framings[r1.miss ? 'miss' : 'hit'].map((t, i) => 'ABCD'[i] + t).join('|'), 'capstone: the four framings match the quarter\'s result');
+    ok(/Revenue/.test(await page.locator('#cp-event .lvchip').textContent()) && await page.locator('#cp-event a[href*="lesson-rn1-1"]').count() === 1, 'capstone: the event card names its function and links Run Rate rn1-1');
+    await act(page, 'cp-back'); await page.waitForSelector('#cp-budget');
+    ok((await page.evaluate(() => window.__cx.cap.get('draft').plan.length)) === 0, 'capstone: back one step undoes the budget choice');
+    // start over asks first, in the page
+    await page.locator('[data-act="cp-opt"][data-o="4"]').click(); await page.waitForSelector('#cp-report');
+    await act(page, 'cp-reset'); await page.waitForSelector('.cfm'); await page.locator('[data-cfm="cancel"]').click();
+    ok((await page.evaluate(() => window.__cx.cap.get('draft').plan.join(''))) === '4', 'capstone: cancelling start over keeps the run');
+    await act(page, 'cp-reset'); await page.waitForSelector('.cfm'); await page.locator('[data-cfm="ok"]').click(); await page.waitForSelector('#cp-budget');
+    ok((await page.evaluate(() => window.__cx.cap.get('draft').plan.length)) === 0, 'capstone: start over clears the run');
+    // reference budget plans, reported candidly, through the page (the first reloads mid-run and resumes)
+    for (const k of ['even', 'growth', 'lateRisk', 'best']) {
+      const s = await playCp(page, CPREF(k).plan, CAND, k === 'even' ? { reloadAt: 5 } : null), want = PE.score(CPD, PE.play(CPD, CPREF(k).plan, CAND), CPB.v0, CPB.vb).total.toFixed(1);
+      ok(s === want && want === CPREF(k).score.toFixed(1), 'capstone: the ' + k + ' plan scores ' + s + ' through the page (engine ' + want + ')');
+    }
+    ok((await page.locator('#cp-value .v').first().textContent()) === m1(B0.value) && /You found the best plan/.test(await page.locator('#cp-dverdict').textContent()), 'capstone: the best plan\'s value equals the engine');
+    ok(await page.locator('#cp-events tbody tr').count() === 8 && await page.locator('#cp-funcs tbody tr').count() === 5 && await page.locator('#cp-reports .txcase').count() === 8, 'capstone: the debrief shows every event, every function and every quarter\'s report');
+    ok(await page.locator('#cp-compare tbody tr').count() === CPB.ref.length + 1 && await page.locator('#cp-reprefs tbody tr').count() === CPB.reports.length, 'capstone: the debrief lists every reference plan and reporting sequence');
+    const dTxt = await page.locator('main').textContent();
+    ok(CPB.lesson.every(p => dTxt.indexOf(p) !== -1) && !BARE(dTxt), 'capstone: the debrief shows every lesson paragraph, no bare acronym');
+    ok(CPB.rules.miss.concat(CPB.rules.hit).every(t => /\((Read|Relayed|Inferred|Computed)[^()]*\)$/.test(t)), 'capstone: every reporting rule ends with its tier tag');
+    // the spin sequence: the cut fires after quarter 6, says why, and the run's value equals the engine
+    const spin = PE.play(CPD, CPREF('best').plan, CPREP('spin').seq);
+    let sawCut = false;
+    const s2 = await playCp(page, CPREF('best').plan, CPREP('spin').seq, { check: async (pg, q) => { if (q === 7) sawCut = /cut half-year 4/.test(await pg.locator('#cp-results .hint').textContent() + await pg.locator('#cp-hist').textContent()) || /budget cut/.test(await pg.locator('#cp-results .hint').textContent()); } });
+    ok(spin.cuts.join() === 'false,false,false,true' && s2 === PE.score(CPD, spin, CPB.v0, CPB.vb).total.toFixed(1) && s2 === CPREP('spin').score.toFixed(1), 'capstone: the spin sequence scores ' + s2 + ' through the page, with the cut on half-year 4');
+    ok(sawCut, 'capstone: quarter 7 shows the budget was cut');
+    const v = await page.locator('#cp-dverdict').textContent();
+    ok(v.indexOf('The board cut half-year 4\'s budget to $' + CPD.cutBudget + 'M a quarter: confidence was ' + spin.conf[5] + ' at the end of quarter 6, below ' + CPD.confidence.threshold + '.') !== -1 && v.indexOf(m1(PE.valueOf(CPD, CPREF('best').plan))) !== -1, 'capstone: the debrief says why the cut fired and what the plan is worth without it: ' + v);
+    ok(await page.locator('#cp-reports .txcase').evaluateAll(r => r.filter(x => /promise broken/.test(x.textContent)).length) === 2, 'capstone: the debrief marks both broken promises');
+    ok((await page.locator('#cp-score .v').nth(3).textContent()).trim() === '100.0', 'capstone: best so far keeps the higher score');
+    // the cut screen itself: the half-year 4 budget step says why
+    await go(page, '#run-cxn-3', '#cp-budget');
+    for (let q = 1; q <= 6; q++) { if (q % 2) await page.locator('[data-act="cp-opt"][data-o="' + CPREF('best').plan[(q - 1) / 2] + '"]').click(); await page.waitForSelector('#cp-report'); await page.locator('[data-act="cp-rep"][data-f="' + CPREP('spin').seq[q - 1] + '"]').click(); }
+    await page.waitForSelector('#cp-cut');
+    ok((await page.locator('#cp-cut').textContent()).indexOf('confidence was ' + spin.conf[5] + ' at the end of quarter 6') !== -1 && /\$4\.0M each/.test(await page.locator('#cp-budget').textContent()), 'capstone: the half-year 4 budget step shows the cut, why, and the cut amounts');
+    await page.reload(); await page.waitForSelector('#cp-cut');
+    ok(true, 'capstone: the cut screen survives a reload');
+    await page.goto(URL + '#lane-boardroom'); await page.waitForSelector('.secrow');
+    ok(/run in progress, quarter 7/.test(await page.locator('#boardroom-capstone-sim').textContent()), 'capstone: the lane shows the run in progress');
+    await page.reload(); await page.waitForSelector('.secrow');
+    ok(await page.evaluate(() => (window.__cx.cap.get('last') || {}).reports.join('')) === CPREP('spin').seq.join(''), 'capstone: the last run survives a reload');
+    await ctx.close();
+  }
+
   // ---- 2e. director cases: the build's shape and placement; practice through every step; the timed run (flags, review,
   // submit with a blank, results by competency group, time-out, reload); level filter; no bare acronyms
   {
@@ -527,13 +622,14 @@ function ok(c, m) { if (c) pass++; else { fails.push(m); console.log('FAIL', m);
     if (D0) { await go(page, '#lesson-' + D0.lessons[0].id, '.opt'); const q = D0.questions[0]; await page.locator('[data-act="pick"][data-id="' + q.id + '"][data-j="' + q.answer + '"]').click(); }
     await go(page, '#run-cxn-1', '.wq');
     await page.locator('[data-act="cx-lvl"][data-y="0"][data-u="0"][data-v="2"]').click(); await page.locator('[data-act="cx-acq"][data-v="2"]').click();
+    await go(page, '#run-cxn-3', '#cp-budget'); await page.locator('[data-act="cp-opt"][data-o="1"]').click(); await page.waitForSelector('#cp-report'); await page.locator('[data-act="cp-rep"][data-f="0"]').click(); await page.waitForSelector('#cp-report');
     if (DC.placed) { const c1 = DC.cases[0]; await go(page, '#case-cxb-1', '#dc-situation');
       for (let k = 0; k < c1.steps.length; k++) { await page.locator('#dstep-' + (k + 1) + ' [data-act="dc-ppick"][data-j="' + c1.steps[k].answer + '"]').click(); if (k + 1 < c1.steps.length) await act(page, 'dc-pnext'); } }
     await page.waitForTimeout(5000);
     const n = await page.evaluate(() => Object.assign({}, window.__sets));
     await page.waitForTimeout(3000);
     const n2 = await page.evaluate(() => Object.assign({}, window.__sets));
-    for (const doc of ['prefs', 'cx'].concat(D0 ? ['decks'] : [])) ok((n['data/users/u_loop/' + doc] || 0) >= 1, 'idle-write: ' + doc + ' document written (' + JSON.stringify(n) + ')');
+    for (const doc of ['prefs', 'cx', 'cap'].concat(D0 ? ['decks'] : [])) ok((n['data/users/u_loop/' + doc] || 0) >= 1, 'idle-write: ' + doc + ' document written (' + JSON.stringify(n) + ')');
     ok(D0 || !n['data/users/u_loop/decks'], 'idle-write: no decks document while there are no decks');
     ok(JSON.stringify(n2) === JSON.stringify(n), 'idle-write: no further writes once idle (' + JSON.stringify(n) + ' then ' + JSON.stringify(n2) + ')');
     ok(!n['data/users/u_loop/craft'] && !n['data/users/u_loop/sims'], 'idle-write: empty Craft and Simulations documents are never written');
@@ -544,6 +640,8 @@ function ok(c, m) { if (c) pass++; else { fails.push(m); console.log('FAIL', m);
     ok(d && d.prefs && d.prefs.levels && d.prefs.levels.v.join() === 'vp,c-level', 'idle-write: prefs hold the level filter');
     const cxDoc = await page.evaluate(() => window.__docs['data/users/u_loop/cx']);
     ok(cxDoc && cxDoc.cx.draft.plan.join('') === '2000000000002', 'idle-write: the plan in progress is saved ' + JSON.stringify(cxDoc && cxDoc.cx.draft));
+    const capDoc = await page.evaluate(() => window.__docs['data/users/u_loop/cap']);
+    ok(capDoc && capDoc.cap.draft.plan.join('') === '1' && capDoc.cap.draft.reports.join('') === '0', 'idle-write: the capstone run in progress is saved ' + JSON.stringify(capDoc && capDoc.cap.draft));
     if (D0) { const dd = await page.evaluate(() => window.__docs['data/users/u_loop/decks']); ok(dd && dd.decks[D0.questions[0].id].last === 1, 'idle-write: deck progress saved'); }
     // a second device: the stored copy loads, and loading it writes nothing
     await page.evaluate(() => localStorage.clear()); await page.goto(URL); await page.reload(); await page.waitForSelector('.lanebtn'); await page.waitForTimeout(3000);
@@ -557,6 +655,8 @@ function ok(c, m) { if (c) pass++; else { fails.push(m); console.log('FAIL', m);
     await go(page, '#run-cxn-1', '.wq'); await page.waitForTimeout(1500);
     ok(await pressedPlan(page) === '2000000000002', 'second device: the plan in progress comes from the account');
     ok(JSON.stringify(await page.evaluate(() => Object.assign({}, window.__sets))) === '{}', 'second device: opening the sim writes nothing');
+    await go(page, '#run-cxn-3', '#cp-report'); await page.waitForTimeout(1000);
+    ok((await page.locator('#cp-event .qid').textContent()) === 'Quarter 2' && JSON.stringify(await page.evaluate(() => Object.assign({}, window.__sets))) === '{}', 'second device: the capstone run resumes at quarter 2 from the account, and opening it writes nothing');
     await ctx.close();
   }
 

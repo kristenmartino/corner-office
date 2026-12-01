@@ -31,7 +31,7 @@ const bareAcronym = t => /\b(CDO|CRO|CPO|CCO|CSO|CTO)\b/.test(String(t).replace(
 // Link ids use the dash form only (#lane-chief-executive-officer, #stage-cx-1-1).
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const ORDER = 'chief-executive-officer,chief-strategy-officer,chief-transformation-officer,boardroom';
-const SIM_ROUTES = ['#run-cxn-1', '#run-cxn-2'];
+const SIM_ROUTES = ['#run-cxn-1', '#run-cxn-2', '#run-cxn-3'];
 for (const ln of L.lanes) {
   if (!ID.test(ln.id)) errors.push('lane ' + ln.id + ': bad id');
   claim(ln.id, 'lane'); laneIds.push(ln.id);
@@ -426,6 +426,102 @@ const transformation = (() => {
     ref: Object.keys(ref).map(k => { const r = ref[k]; return { k, plan: r.plan, value: r.value, bookedValue: r.bookedValue, y1: r.y1, y2: r.y2, ok: r.ok, broke: r.broke, score: scOf(r) }; }) });
 })();
 
+// ---- Boardroom capstone (CXN-3): engine math/capstone.js, checked against math/capstone.py above (every budget plan,
+// and every reporting sequence for the best plan and each reference budget plan). Phase 4c outline approved Dec 1.
+// Every claim the briefing and debrief make is asserted here, and every number in their text comes from the engine.
+const CP = require('./math/capstone.js'), CPD = require('./data/capstone.json'), CPC = require('./content/capstone.js');
+claim(CPC.id, 'game'); GAMES.push(CPC.id);
+const capstone = (() => {
+  const w = 'capstone', R = mc.capstone, FN = CPD.functions, E = CPD.events, RF = R.refPlans;
+  const fi = id => FN.findIndex(f => f.id === id), ei = id => E.findIndex(x => x.id === id), pairOf = (a, b) => CP.OPTIONS.findIndex(x => x && x[0] === Math.min(fi(a), fi(b)) && x[1] === Math.max(fi(a), fi(b)));
+  const CAND = new Array(CP.Q).fill(0), full = plan => CP.play(CPD, plan, CAND), sc = r => CP.score(CPD, r, R.v0, R.vb);
+  const near = (a, b) => Math.abs(a - b) < 1e-9, sum = a => a.reduce((x, y) => x + y, 0);
+  const n1 = x => Math.abs(x).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const m1 = x => (x < 0 ? '−' : '') + '$' + n1(x) + 'M', m0 = x => '$' + x.toLocaleString('en-US') + 'M', pct = x => Math.round(x * 10000) / 100 + '%';
+  const optName = o => !CP.OPTIONS[o] ? 'an even split' : CP.OPTIONS[o].map(f => FN[f].name.toLowerCase()).join(' and ');
+  const B = full(RF.best), even = full(RF.even), growth = full(RF.growth), revEvery = full(RF.revEvery), noRisk = full(RF.noRisk), late = full(RF.lateRisk);
+  const hits = r => sum(r.rows.map(x => x.hit)), at = (r, id) => r.rows[ei(id)];
+  if (R.ties !== 1) errors.push(w + ': the best plan should be unique (' + R.ties + ')');
+  if (!even.done || !near(even.value, R.v0) || sc(even).outcome !== 0) errors.push(w + ': the even split should be worth v0 and score 0 for the outcome');
+  // Lesson 1: the best plan's shape, and the launch slip is its smallest hit.
+  const want = [pairOf('revenue', 'operations'), pairOf('people', 'risk'), pairOf('operations', 'risk'), pairOf('operations', 'people')];
+  if (RF.best.join() !== want.join()) errors.push(w + ' lesson 1: the best plan should be ' + want.map(optName).join(' | ') + ' (got ' + RF.best.map(optName).join(' | ') + ')');
+  if (!near(B.value, R.vb) || B.cut || B.points !== CP.maxPoints(CPD) || !near(sc(B).total, 100)) errors.push(w + ' lesson 1: the best plan, reported candidly, should score 100 with no cut');
+  const bestFcf = sum(B.rows.map(x => x.fcf)), bestExit = CPD.multiple * 4 * B.rows[7].ebitda;
+  if (!near(B.value, bestFcf + bestExit)) errors.push(w + ' lesson 1: value = free cash flow + multiple × 4 × quarter 8 EBITDA');
+  if (!B.rows.every((x, i) => i === ei('launch') || x.hit > at(B, 'launch').hit)) errors.push(w + ' lesson 1: the launch slip should be the best plan\'s smallest hit');
+  if (RF.best.some(o => CP.OPTIONS[o].indexOf(fi('product')) !== -1)) errors.push(w + ' lesson 1: the best plan never gives product a double share');
+  let second = -1; for (let i = 0; i < CP.COUNT; i++) if (i !== CP.indexOfPlan(RF.best) && (second < 0 || R.vals[i] > R.vals[second])) second = i;
+  if (!(R.vb - R.vals[second] > 1)) errors.push(w + ' lesson 1: the best plan should beat the next best by more than $1M');
+  // Lesson 2: the even split scores clearly lower, and every event bar the launch slip hits harder.
+  if (!(R.vb - R.v0 > 50 && hits(even) > hits(B))) errors.push(w + ' lesson 2: the even split should be worth over $50M less and take bigger hits');
+  // Lesson 3: growth every half-year has the most revenue but loses on the events, and ends below the even split.
+  const losses = E.map((x, i) => [x.id, growth.rows[i].hit - B.rows[i].hit]).filter(x => x[1] > 1);
+  if (!(growth.value < R.v0 && growth.rows[7].revenue > B.rows[7].revenue && hits(growth) > hits(B) && losses.length >= 3)) errors.push(w + ' lesson 3: funding revenue and product every half-year should end with more revenue, bigger hits and a value below the even split');
+  if (!(revEvery.value < R.vb && sc(revEvery).total < 90)) errors.push(w + ' lesson 3: the best plan with revenue in every pair should score below 90');
+  // Lesson 4: risk funded in half-year 2 carries into quarter 5.
+  const rk = fi('risk'), q5 = ei('ransomware'), q6 = ei('compliance');
+  if (!(CP.OPTIONS[RF.best[1]].indexOf(rk) !== -1 && late.rows[q5].caps[rk] < B.rows[q5].caps[rk] && late.rows[q5].hit > B.rows[q5].hit && late.rows[q6].hit > B.rows[q6].hit && late.value < B.value && E[q5].fn === 'risk' && E[q6].fn === 'risk')) errors.push(w + ' lesson 4: risk built in half-year 2 should soften the quarter 5 attack');
+  // Lesson 5: the spin sequence on the best plan: good news over the quarter 2 miss, promises after the quarter 4 and 5
+  // misses, both broken; the cut lands on half-year 4 and lowers the value. Full reporting marks never trigger a cut, and
+  // every cut lowers the value, for every reporting sequence of every swept plan.
+  const RR = CP.reportRefs(CPD, RF.best), spin = CP.play(CPD, RF.best, RR.spin);
+  const missQ = B.rows.filter(x => x.miss).map(x => x.q);
+  if (missQ.join() !== '2,4,5' || RR.spin.join('') !== '01033000') errors.push(w + ' lesson 5: the best plan should miss quarters 2, 4 and 5 and the spin sequence be 01033000 (misses ' + missQ.join() + ', spin ' + RR.spin.join('') + ')');
+  const brokenN = spin.rows.filter(x => x.promise && !x.promise.kept).length;
+  if (!(brokenN === 2 && spin.cuts.join() === 'false,false,false,true' && spin.conf[5] < CPD.confidence.threshold && spin.value < B.value)) errors.push(w + ' lesson 5: the spin sequence should break two promises and cut half-year 4 only, lowering the value');
+  for (const k of Object.keys(R.sweeps)) { const S = R.sweeps[k], v = CP.valueOf(CPD, RF[k]); let bad = 0, badV = 0;
+    for (let i = 0; i < CP.NREP; i++) { if (S.points[i] === CP.maxPoints(CPD) && S.cutMask[i]) bad++; if (S.cutMask[i] ? !(S.value[i] < v - 1e-6) : !near(S.value[i], v)) badV++; }
+    if (bad) errors.push(w + ' ' + k + ': ' + bad + ' sequences with full reporting marks trigger a cut');
+    if (badV) errors.push(w + ' ' + k + ': ' + badV + ' sequences where a cut does not lower the value (or no cut changes it)'); }
+  // Rounding must not hide a claim: the figures the lessons compare print differently.
+  const V = { company: CPD.company, rev0: m0(CPD.revenue0), g0Pct: pct(CPD.growth0), m0Pct: pct(CPD.margin0), t0: m0(CPD.turnover0), planList: CPD.plan.map(m0).join(', '),
+    budget: m0(CPD.budget), evenEach: m1(CPD.budget / 5), pairEach: m1(2 * CPD.budget / 7), otherEach: m1(CPD.budget / 7), decayPct: pct(CPD.decay), cap0: CPD.cap0,
+    gRevPts: Math.round(CPD.gRevenue * 1e6) / 1e4, gProdPts: Math.round(CPD.gProduct * 1e6) / 1e4, mOpsPts: Math.round(CPD.mOps * 1e6) / 1e4, tPpl: m1(CPD.tPeople),
+    full: CPD.soft.full, floorPct: pct(CPD.soft.floor), fixed: m0(CPD.fixedCash), multiple: CPD.multiple, confStart: CPD.confidence.start, confMax: CPD.confidence.max,
+    threshold: CPD.confidence.threshold, cutBudget: m0(CPD.cutBudget), v0: m1(R.v0), maxPts: CP.maxPoints(CPD), nPlans: CP.COUNT.toLocaleString('en-US'), nReports: CP.NREP.toLocaleString('en-US'),
+    brokenAbs: Math.abs(CPD.rules.broken), midPct: pct(E[ei('activist')].mid), actPts: Math.round(1e4 / E[ei('activist')].width) / 100,
+    soft14: pct(Math.max(CPD.soft.floor, 1 - CPD.cap0 / CPD.soft.full)), soft20: pct(Math.max(CPD.soft.floor, 1 - 20 / CPD.soft.full)),
+    bestLaunch: m1(at(B, 'launch').hit), bestValue: m1(B.value), bestFcf: m1(bestFcf), bestExit: m1(bestExit), bestE8: m1(B.rows[7].ebitda), secondPlan: CP.planOfIndex(second).map(optName).join(', then '), secondValue: m1(R.vals[second]),
+    evenGap: m1(R.vb - R.v0), evenScore: sc(even).total.toFixed(1), evenHits: m1(hits(even)), bestHits: m1(hits(B)),
+    growthRev: m1(growth.rows[7].revenue), bestRev: m1(B.rows[7].revenue), growthHits: m1(hits(growth)), growthValue: m1(growth.value), growthScore: sc(growth).total.toFixed(1),
+    growthLosses: listText(losses.map(([id]) => CPC.events[id].short + ' ' + m1(growth.rows[ei(id)].hit) + ' against ' + m1(B.rows[ei(id)].hit))),
+    revEveryValue: m1(revEvery.value), revEveryScore: sc(revEvery).total.toFixed(1),
+    riskQ5: n1(B.rows[q5].caps[rk]), altRiskQ5: n1(late.rows[q5].caps[rk]), bestRansom: m1(B.rows[q5].hit), altRansom: m1(late.rows[q5].hit), altComp: m1(late.rows[q6].hit), bestComp: m1(B.rows[q6].hit), altValue: m1(late.value), altScore: sc(late).total.toFixed(1),
+    spinConf6: spin.conf[5], spinLoss: m1(B.value - spin.value), spinScore: sc(spin).total.toFixed(1), spinOutcome: sc(spin).outcome.toFixed(1), spinReporting: sc(spin).reporting.toFixed(1), bestTotal: sc(B).total.toFixed(1) };
+  if (V.riskQ5 === V.altRiskQ5 || V.bestRansom === V.altRansom || V.growthValue === V.v0) errors.push(w + ': compared figures print the same when rounded');
+  const { out, f } = simText(CPC, V, w);
+  // Event cards, framings and rule texts: filled and checked like the rest of the sim's text.
+  const rp2 = require('./content/roleplay/cxl-2.js')(fill);
+  const events = E.map((x, i) => { const c = CPC.events[x.id];
+    if (!c) { errors.push(w + ': no text for event ' + x.id); return null; }
+    for (const id of (c.lessons || [])) if (!lessonIdSet.has(id)) errors.push(w + ' event ' + x.id + ': unknown lesson ' + id);
+    if ((c.rp || []).some(id => id !== rp2.id)) errors.push(w + ' event ' + x.id + ': unknown role-play');
+    return { q: x.q, id: x.id, fn: x.fn, fnName: x.fn === 'all' ? 'All five functions (the quarter\'s results)' : FN[fi(x.fn)].name, type: x.type, base: x.base, short: c.short, title: c.title, text: f(c.text, 'event ' + x.id),
+      outside: (c.outside || []).map(outLink).filter(Boolean), lessons: (c.lessons || []).map(id => [id, (DECKS.find(d => d.lessons.some(l => l.id === id)) || { lessons: [] }).lessons.find(l => l.id === id).title]),
+      rp: (c.rp || []).map(id => [id, rp2.title, '#rp-' + id.toLowerCase()]) }; }).filter(Boolean);
+  const rules = { miss: CPC.rules.miss.map((t, j) => f(t, 'rule miss ' + j)), hit: CPC.rules.hit.map((t, j) => f(t, 'rule hit ' + j)) };
+  for (const t of [].concat(rules.miss, rules.hit)) if (!TIER.test(t)) errors.push(w + ': every rule text needs a tier tag: ' + t.slice(0, 60));
+  const options = CP.OPTIONS.map((x, o) => ({ o, name: o ? FN[x[0]].name + ' and ' + FN[x[1]].name.toLowerCase() : 'Even split',
+    funds: o ? m1(2 * CPD.budget / 7) + ' a quarter each to ' + optName(o) + ', ' + m1(CPD.budget / 7) + ' to each of the rest' : m1(CPD.budget / 5) + ' a quarter to each function',
+    cutFunds: o ? m1(2 * CPD.cutBudget / 7) + ' each to ' + optName(o) + ', ' + m1(CPD.cutBudget / 7) + ' to each of the rest' : m1(CPD.cutBudget / 5) + ' to each function' }));
+  const texts = [out.blurb].concat(out.briefing, out.lesson, rules.miss, rules.hit, CPC.framings.miss, CPC.framings.hit, ...events.map(x => [x.title, x.text]), options.map(x => x.name + ' ' + x.funds));
+  for (const t of texts) {
+    if (/\{[A-Za-z0-9]+\}|NaN|undefined|null|Infinity/.test(t)) errors.push(w + ': unfilled text: ' + t.slice(0, 60));
+    if (bareAcronym(t)) errors.push(w + ': bare colliding acronym in: ' + t.slice(0, 60));
+    // Kristen's text rules: no contrast-by-negation phrasings in the sim's text.
+    if (/\b(rather than|instead of|in place of|instead)\b|\bnot\b[^.]*\bbut\b|\bless\b[^.]*\band more\b/i.test(t)) errors.push(w + ': banned contrast phrasing in: ' + t.slice(0, 70));
+  }
+  for (const t of out.lesson) if (!TIER.test(t)) errors.push(w + ': lesson paragraph needs a tier tag');
+  if (events.some(x => /legal|regulat|counsel|SEC\b/i.test(x.text) && !/Study material, not legal advice\./.test(x.text))) errors.push(w + ': an event that names a rule or regulator says "Study material, not legal advice."');
+  const NAMES = { best: 'Best plan', even: 'Even split', growth: 'Revenue and product every half-year', revEvery: 'Best with revenue in every pair', noRisk: 'Best that never gives risk a double share', lateRisk: 'Best plan with product and people in half-year 2' };
+  const RNAMES = { candid: 'Lead with the result, its cause and the fix, every quarter', spin: 'Good news over the first miss, then promise the gap back', goodNews: 'Good news first, every quarter', numbers: 'Numbers without comment, every quarter', promise: 'Promise more next quarter, every quarter' };
+  const ref = Object.keys(RF).map(k => { const r = full(RF[k]), s = sc(r); return { k, name: NAMES[k], plan: RF[k], value: r.value, points: r.points, cut: r.cut, outcome: s.outcome, reporting: s.reporting, score: s.total, hits: r.rows.map(x => x.hit) }; });
+  const reports = Object.keys(RR).map(k => { const r = CP.play(CPD, RF.best, RR[k]), s = sc(r); return { k, name: RNAMES[k], seq: RR[k], value: r.value, points: r.points, cuts: r.cuts, conf: r.conf, outcome: s.outcome, reporting: s.reporting, score: s.total }; });
+  return Object.assign(out, { data: CPD, v0: R.v0, vb: R.vb, n: R.n, compared: R.compared, seqCompared: R.seqCompared, ms: R.ms, minGap: R.minGap, maxPoints: CP.maxPoints(CPD),
+    events, framings: CPC.framings, rules, options, ref, reports });
+})();
+
 // Engines (Phase 4a, Phase 4 outline approved Dec 1): Craft packets CX-n (content/craft/cx-n.js + craft-src/*.md, numbers filled
 // from math/ into build/craft/) and role-plays CXL-n (content/roleplay/cxl-n.js), validated by study-kit's tools, as in
 // Bench Strength. Each item carries lane, section and levels; each stage carries the level it practises. Each item sits in its
@@ -476,17 +572,17 @@ if (process.argv.includes('--record')) {
 
 const read = f => fs.readFileSync(path.join(here, f), 'utf8');
 const kitVersion = read('vendor/study-kit/VERSION').split('\n')[0].trim();
-const bank = { levels: L.levels, lanes: L.lanes, sections: L.sections, planned: L.planned, exam: L.exam, craft: craft.packets, runs: sims.runs, roleplays: sims.roleplays, kitVersion, prefix: PREFIX, decks: DECKS, capital, transformation,
+const bank = { levels: L.levels, lanes: L.lanes, sections: L.sections, planned: L.planned, exam: L.exam, craft: craft.packets, runs: sims.runs, roleplays: sims.roleplays, kitVersion, prefix: PREFIX, decks: DECKS, capital, transformation, capstone,
   cases: Object.assign({}, CASES, { checked: undefined }) };
 const LS = String.fromCharCode(0x2028), PS = String.fromCharCode(0x2029);
 const json = JSON.stringify(bank).replace(/<\//g, '<\\/').split(LS).join('\\u2028').split(PS).join('\\u2029');
 const tpl = read('index.src.html');
-for (const t of ['__BANK__', '__STUDY_KIT__', '__SHELL_CSS__', '__KIT_CSS__', '__CX_ENGINE__', '__TX_ENGINE__']) if (tpl.split(t).length !== 2) { console.error('template must contain one ' + t); process.exit(1); }
+for (const t of ['__BANK__', '__STUDY_KIT__', '__SHELL_CSS__', '__KIT_CSS__', '__CX_ENGINE__', '__TX_ENGINE__', '__CP_ENGINE__']) if (tpl.split(t).length !== 2) { console.error('template must contain one ' + t); process.exit(1); }
 const kit = read('vendor/study-kit/study-kit.js').replace(/<\//g, '<\\/');
-const cxEngine = read('math/capital.js').replace(/<\//g, '<\\/'), txEngine = read('math/transformation.js').replace(/<\//g, '<\\/');
+const cxEngine = read('math/capital.js').replace(/<\//g, '<\\/'), txEngine = read('math/transformation.js').replace(/<\//g, '<\\/'), cpEngine = read('math/capstone.js').replace(/<\//g, '<\\/');
 const out = tpl.replace('__SHELL_CSS__', () => read('vendor/study-kit/shell.css')).replace('__KIT_CSS__', () => read('vendor/study-kit/study-kit.css'))
-  .replace('__STUDY_KIT__', () => kit).replace('__CX_ENGINE__', () => cxEngine).replace('__TX_ENGINE__', () => txEngine).replace('__BANK__', () => json);
+  .replace('__STUDY_KIT__', () => kit).replace('__CX_ENGINE__', () => cxEngine).replace('__TX_ENGINE__', () => txEngine).replace('__CP_ENGINE__', () => cpEngine).replace('__BANK__', () => json);
 fs.mkdirSync(path.join(here, 'build'), { recursive: true });
 fs.writeFileSync(path.join(here, 'build', 'index.html'), out);
 console.log('study-kit', kitVersion, '· lanes', laneIds.length, '(open: ' + L.lanes.filter(l => l.active).map(l => l.id).join(', ') + ') · sections', sectionIds.length,
-  '· decks', DECKS.map(d => d.id + ' ' + d.lessons.length + '/' + d.questions.length + '/' + d.cards.length + ' keys ' + d.keyPositions + ' longest ' + d.keyLongest).join(', ') || 'none', '· craft', craft.packets.length, '· runs', sims.runs.length, '· role-plays', sims.roleplays.length, '· director cases', CASES.placed ? CASES.cases.length + ' cases, ' + CASES.cases.reduce((a, c) => a + c.steps.length, 0) + ' steps, ' + CASES.minutes + ' min; ' + CASES.groups.map(g => g.id + ' keys ' + g.stats.keys + ' longest ' + g.stats.longest).join(', ') : 'not placed (files: ' + (CASES.files.join(', ') || 'none') + ')', '· capital CXN-1', capital.compared + ' plans compared, ' + capital.nOk + ' within the limit;', capital.ref.map(r => r.k + ' ' + r.plan.join('') + ' ' + (r.ok ? r.score.toFixed(1) : 'breaks y' + r.broke)).join(' '), '· transformation CXN-2', transformation.compared + ' plans compared (' + transformation.ms + ' ms), ' + transformation.nOk + ' within the caps, ' + transformation.rowsCompared + ' report figures;', transformation.ref.map(r => r.k + ' ' + r.plan.map(k => TX.PATHS[k]).join('-') + ' ' + (r.ok ? r.score.toFixed(1) : 'over y' + r.broke)).join(' '), '· values checked', mc.n, '· bytes', Buffer.byteLength(out));
+  '· decks', DECKS.map(d => d.id + ' ' + d.lessons.length + '/' + d.questions.length + '/' + d.cards.length + ' keys ' + d.keyPositions + ' longest ' + d.keyLongest).join(', ') || 'none', '· craft', craft.packets.length, '· runs', sims.runs.length, '· role-plays', sims.roleplays.length, '· director cases', CASES.placed ? CASES.cases.length + ' cases, ' + CASES.cases.reduce((a, c) => a + c.steps.length, 0) + ' steps, ' + CASES.minutes + ' min; ' + CASES.groups.map(g => g.id + ' keys ' + g.stats.keys + ' longest ' + g.stats.longest).join(', ') : 'not placed (files: ' + (CASES.files.join(', ') || 'none') + ')', '· capital CXN-1', capital.compared + ' plans compared, ' + capital.nOk + ' within the limit;', capital.ref.map(r => r.k + ' ' + r.plan.join('') + ' ' + (r.ok ? r.score.toFixed(1) : 'breaks y' + r.broke)).join(' '), '· transformation CXN-2', transformation.compared + ' plans compared (' + transformation.ms + ' ms), ' + transformation.nOk + ' within the caps, ' + transformation.rowsCompared + ' report figures;', transformation.ref.map(r => r.k + ' ' + r.plan.map(k => TX.PATHS[k]).join('-') + ' ' + (r.ok ? r.score.toFixed(1) : 'over y' + r.broke)).join(' '), '· capstone CXN-3', capstone.compared + ' budget plans compared, ' + capstone.seqCompared + ' reporting sequences (' + capstone.ref.length + ' plans × ' + CP.NREP + ') compared (' + capstone.ms + ' ms);', capstone.ref.map(r => r.k + ' ' + r.plan.join('-') + ' ' + r.score.toFixed(1)).join(' ') + '; reporting on the best plan:', capstone.reports.map(r => r.k + ' ' + r.seq.join('') + ' ' + r.score.toFixed(1) + (r.cuts.some(Boolean) ? ' cut h' + r.cuts.map((x, i) => x ? i + 1 : '').join('') : '')).join(' '), '· values checked', mc.n, '· bytes', Buffer.byteLength(out));

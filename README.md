@@ -60,6 +60,13 @@ General management study app: the CEO, President and General Manager chair, with
 - Saved in `cases` (per-case results, the timed `run`, `last`).
 - Blind check record: `docs/blind-check-phase4b.md`.
 
+## Content (Phase 4c, Draft): the boardroom capstone sim CXN-3
+- Outline: `claude/corner-office-phase4c-proposal.md` (approved Dec 1, all as recommended).
+- `#run-cxn-3`, section `boardroom-capstone-sim`: eight quarters as CEO of Larkfield. Each half-year one of 11 budget options (even split or a priority pair across revenue, operations, product, people, risk), 14,641 plans; a fixed event each quarter, softened by the matching capability; after each quarter one of four reporting framings, with board confidence and a one-third budget cut below 50. Value = free cash flow over eight quarters + 7 × quarter-8 EBITDA at an annual rate. Score: outcome 70 against the even split, reporting 30.
+- Data `data/capstone.json`, engine `math/capstone.js` (global `CP`), twin `math/capstone.py`; `math/check.js` compares every budget plan and 393,216 reporting sequences (six plans × 65,536) on every build. Text `content/capstone.js`. Saved in `cap`.
+- Event links in `content/outside.js`: Run Rate rn1-1, Throughput coo3-3, North Star prm1-4, Bench Strength eng1-3, Blast Radius bd-4, Due Diligence inv1-3, Going Concern `#deck-deals`.
+- Blind check record: `docs/blind-check-phase4c.md`.
+
 ## Build and test
 ```sh
 node build.js        # build/index.html
