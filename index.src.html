@@ -76,6 +76,26 @@ table.t th { font-weight: 600; color: var(--muted); font-size: 13px; }
 .txcase b { font-size: 15px; }
 table.t.tx td, table.t.tx th { padding: 5px 6px; }
 .txoff { color: var(--muted); font-size: 14px; }
+/* Director cases (Phase 4b): practice and the timed run, from Bench Strength's timed mock */
+.opt.is-picked { border-color: var(--marker); background: var(--marker-soft); }
+.opt.is-picked .key { background: var(--marker); border-color: var(--marker); color: var(--marker-ink); }
+.mgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 6px; }
+.mgrid button { min-height: 44px; border: 1px solid var(--rule); border-radius: 8px; background: var(--sheet); color: var(--ink); font-size: 13px; cursor: pointer; padding: 0; font-variant-numeric: tabular-nums; }
+.mgrid button.ans { background: var(--sunk); }
+.mgrid button.flg { border: 2px solid var(--warn, var(--bad)); }
+.mgrid button.cur { outline: 2px solid var(--marker); outline-offset: 1px; }
+.mcase { display: grid; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--rule); }
+.mcase:last-child { border-bottom: 0; }
+.miss.mk summary { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; min-height: 44px; }
+.mopts { margin: 8px 0; padding-left: 22px; display: grid; gap: 4px; }
+.mopts .is-right { font-weight: 600; }
+.mopts .is-wrong { text-decoration: line-through; text-decoration-thickness: 1px; }
+.miss .why { margin: 6px 0; }
+.situation { font-size: 16px; line-height: 1.55; overflow-wrap: anywhere; }
+.earlier { font-size: 14.5px; }
+.earlier summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--muted); }
+.earlier ol { margin: 4px 0 0; padding-left: 22px; display: grid; gap: 6px; }
+.secplan { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; }
 </style>
 </head>
 <body>
@@ -91,6 +111,8 @@ table.t.tx td, table.t.tx th { padding: 5px 6px; }
   const APP = 'corner-office';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' }[c]));
   const X = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  const DC = BANK.cases, DCASE = {}, DSTEP = {};
+  (DC.cases || []).forEach((c, ci) => { c.n = ci + 1; DCASE[c.id] = c; c.steps.forEach((st, k) => { DSTEP[st.id] = Object.assign({ cid: c.id, k }, st); }); });
   const LANES = BANK.lanes, SECTIONS = BANK.sections, PLANNED = BANK.planned, DECKS = BANK.decks, CXB = BANK.capital, CXD = CXB.data, TXB = BANK.transformation, TXD = TXB.data;
   const laneById = id => LANES.find(l => l.id === id);
   const deckById = id => DECKS.find(d => d.id === id);
@@ -100,7 +122,7 @@ table.t.tx td, table.t.tx th { padding: 5px 6px; }
   let SCREEN = 'home', VIEW = {}, SAMPLE = null;
 
   // ---- stores (study-kit's save helper): prefs, deck progress, the capital allocation sim. One document each under data/users/<uid>/.
-  const status = () => { for (const [id, st] of [['prefs-saved', prefs], ['deck-saved', decks], ['cx-saved', cx], ['tx-saved', tx]]) { const el = document.getElementById(id); if (el && st) el.textContent = st.statusText(); } };
+  const status = () => { for (const [id, st] of [['prefs-saved', prefs], ['deck-saved', decks], ['cx-saved', cx], ['tx-saved', tx], ['dc-saved', dcs]]) { const el = document.getElementById(id); if (el && st) el.textContent = st.statusText(); } };
   const keep = ok => x => { const o = {}; if (!x || typeof x !== 'object') return o; for (const k in x) if (ok(k) && x[k] && typeof x[k] === 'object' && typeof x[k].ts === 'number') o[k] = JSON.parse(JSON.stringify(x[k])); return o; };
   const prefs = K.save.createStore({ localKey: APP + ':prefs:v1', doc: 'prefs', field: 'prefs', normalize: keep(k => k === 'lane' || k === 'levels'),
     onRemote() { if (SCREEN === 'home' || SCREEN === 'lane') host.keepScroll(); }, onStatus: () => status() });
@@ -112,7 +134,10 @@ table.t.tx td, table.t.tx th { padding: 5px 6px; }
   // The transformation sim: the plan being built ('draft': six path digits), the last submitted plan and the best score.
   const tx = K.save.createStore({ localKey: APP + ':tx:v1', doc: 'tx', field: 'tx', normalize: keep(k => /^(draft|last|best)$/.test(k)),
     onRemote() { if (SCREEN === 'tx' || SCREEN === 'lane') host.keepScroll(); }, onStatus: () => status() });
-  prefs.loadLocal(); decks.loadLocal(); cx.loadLocal(); tx.loadLocal();
+  // Director cases: per-case practice results (keyed by case id), the timed run in progress ('run') and its last result ('last').
+  const dcs = K.save.createStore({ localKey: APP + ':cases:v1', doc: 'cases', field: 'cases', normalize: keep(k => /^(run|last)$/.test(k) || !!DCASE[k]),
+    onRemote() { if (SCREEN === 'dcases' || SCREEN === 'dcase' || SCREEN === 'lane') host.keepScroll(); }, onStatus: () => status() });
+  prefs.loadLocal(); decks.loadLocal(); cx.loadLocal(); tx.loadLocal(); dcs.loadLocal();
 
   // ---- theme (this device only)
   const THEME_KEY = APP + ':theme';
@@ -211,6 +236,7 @@ table.t.tx td, table.t.tx th { padding: 5px 6px; }
           return '<div class="secrow" id="' + esc(l.id + '-' + s.id) + '"><div class="top"><b>' + esc(s.title) + '</b><span class="k">' + esc(s.kind) + '</span></div><div class="items">' +
             (d ? itemRow('#deck-' + d.id, d.title + ' deck', vis(d.lessons).length + ' lessons at your levels · ' + st.right + ' of ' + st.n + ' right', 'Draft')
               : simOn ? itemRow(s.route, sim.B.title, sim.meta(), sim.B.status, sim.B.levels)
+              : s.kind === 'Director cases' ? (DC.placed ? itemRow(DC.route, DC.title, dcMeta(), DC.status) : '<div class="secplan"><span class="soon">Planned</span><span class="k">The ten cases are being written.</span></div>')
               : (extraItems(l.id, s.id) || hiddenNote(1))) + '</div></div>'; }).join('') + '</div></section>' : '') +
       (plan.length ? '<section aria-labelledby="pl-h"><div class="section-h"><h2 id="pl-h">Planned</h2><span class="hint">Not built yet</span></div><div class="card" style="padding-block:4px">' +
         plan.map(p => '<div class="secrow planrow"><div class="top"><b>' + esc(p.title) + '</b><span class="soon">Phase ' + p.phase + '</span></div><span class="k">' + esc(p.kind) + '</span></div>').join('') + '</div></section>' : '') +
@@ -416,6 +442,149 @@ table.t.tx td, table.t.tx th { padding: 5px 6px; }
       '<article class="card prose" style="display:grid;gap:10px"><h2 class="ttl" style="font-size:18px">What the numbers say</h2>' + TXB.lesson.map(t => '<p>' + esc(t) + '</p>').join('') + readNext(TXB) + '</article>' +
       '<div class="row"><button class="btn btn-primary" data-act="tx-again">Try another plan</button><a class="btn" href="#lane-' + esc(simBack('#run-cxn-2')) + '">Back to the lane</a></div>' + foot() + '</main>';
   }
+
+  // ---- Director cases (#cases-boardroom, #case-cxb-1; Phase 4b, decision 3A approved Dec 1). The timed run is ported from
+  // Bench Strength's timed mock (from Due Diligence's, Run Rate's and Throughput's): all ten cases in order, each step shown
+  // with its case's situation, 94 minutes (NACD's pace of 150 minutes for 16 cases), flags, a review screen, submits at
+  // zero. The clock runs from the stored start time, so it survives a reload and another device; a tick only repaints the
+  // clock and never writes. Practice: one case at a time, feedback after each answer, the case score saved by case id.
+  const DC_MS = DC.minutes * 60000, LTR = 'ABCD', DGROUP = {}; (DC.groups || []).forEach(g => { DGROUP[g.id] = g; });
+  const dAnswered = p => p !== undefined;
+  const drun = () => { const v = dcs.get('run'); return v && !v.done && Array.isArray(v.ids) ? JSON.parse(JSON.stringify(v)) : undefined; };
+  const dlast = () => { const v = dcs.get('last'); return v && v.total ? v : null; };
+  const dPutRun = r => { r.ts = Date.now(); dcs.put('run', r); };
+  const dLeft = r => DC_MS - ((r.pausedAt || Date.now()) - r.start - (r.pausedMs || 0));
+  const dClock = ms => { ms = Math.max(0, ms); const s = Math.floor(ms / 1000); return Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
+  const dPct = (a, b) => b ? Math.round(100 * a / b) + '%' : '—';
+  const dAllSteps = () => [].concat(...DC.cases.map(c => c.steps.map(st => st.id)));
+  const dPractice = id => { const v = dcs.get(id); return v && v.n ? v : null; };
+  const dLabel = sid => { const st = DSTEP[sid]; return DCASE[st.cid].n + '.' + (st.k + 1); };
+  function dcMeta() { const r = drun(), last = dlast(), done = DC.cases.filter(c => dPractice(c.id)).length;
+    return r ? 'Timed run in progress · ' + dClock(dLeft(r)) + ' left · ' + r.ids.filter(id => dAnswered(r.picks[id])).length + ' of ' + r.ids.length + ' answered'
+      : DC.cases.length + ' cases · ' + dAllSteps().length + ' steps · ' + done + ' practiced' + (last ? ' · last timed run: ' + last.right + ' of ' + last.total + ' (' + dPct(last.right, last.total) + ')' : ''); }
+  function dFinish(r) {
+    let right = 0; const by = {}, byCase = {};
+    for (const id of r.ids) { const st = DSTEP[id]; if (!st) continue; const c = DCASE[st.cid], ok = r.picks[id] === st.answer; if (ok) right++;
+      (by[c.domain] = by[c.domain] || [0, 0])[1]++; if (ok) by[c.domain][0]++; (byCase[c.id] = byCase[c.id] || [0, 0])[1]++; if (ok) byCase[c.id][0]++; }
+    const used = Math.min(DC_MS, Date.now() - r.start - (r.pausedMs || 0));
+    dcs.put('last', { ts: Date.now(), total: r.ids.length, right, by, byCase, ids: r.ids, picks: r.picks, flags: r.flags, usedMs: used, timedOut: dLeft(r) <= 0 });
+    dcs.put('run', { ts: Date.now(), done: true });
+    host.go('dcases', { results: true });
+  }
+  let DTICK = null;
+  function dTick() {
+    clearInterval(DTICK); DTICK = null;
+    if (SCREEN !== 'dcases') return;
+    DTICK = setInterval(() => {
+      const r = drun(), el = document.getElementById('dc-clock');
+      if (SCREEN !== 'dcases' || !r) { clearInterval(DTICK); DTICK = null; return; }
+      if (r.pausedAt) return;
+      const left = dLeft(r);
+      if (left <= 0) { clearInterval(DTICK); DTICK = null; dFinish(r); return; }
+      if (el) { el.textContent = dClock(left); el.classList.toggle('low', left < 10 * 60000); }
+    }, 1000);
+  }
+  const dSources = srcs => srcs.length ? '<p class="note">Sources: ' + srcs.map(x => '<a href="' + esc(x[1]) + '" target="_blank" rel="noopener">' + esc(x[0]) + '</a> (' + esc(x[2]) + ')').join('; ') + '</p>' : '';
+  const dLessons = ids => ids.length ? '<p class="note">Review: ' + ids.map(id => '<a href="#lesson-' + esc(id) + '">' + esc((LESSONS[id] || {}).title || id) + '</a>').join('; ') + '</p>' : '';
+  const dSituation = (c, extra) => '<section class="card" style="display:grid;gap:6px" id="dc-situation"><div class="row"><span class="qid">' + esc(c.id) + '</span><span class="k">' + esc(DGROUP[c.domain].title) + (extra ? ' · ' + esc(extra) : '') + '</span></div>' +
+    '<h2 class="ttl" style="font-size:18px">' + esc(c.title) + '</h2><p class="situation">' + esc(c.situation) + '</p></section>';
+  function renderDcases() {
+    if (!DC.placed) { app.innerHTML = host.header(DC.title, 'lane', DC.lane, 'Back to the Boardroom lane', 'Planned') + '<main class="wrap"><section class="card"><p class="note">The ten director cases are being written. This page opens when all five groups are in.</p></section>' + foot() + '</main>'; return; }
+    const r = drun(), last = dlast();
+    if (r && !r.pausedAt && dLeft(r) <= 0) return dFinish(r);
+    if (r) { (VIEW.review ? renderDcReview : renderDcStep)(r); return dTick(); }
+    if (VIEW.results && last) return renderDcResults(last);
+    const shown = vis(DC.cases), anyDone = DC.cases.some(c => dPractice(c.id));
+    app.innerHTML = host.header(DC.title, 'lane', DC.lane, 'Back to the Boardroom lane', 'Draft') + '<main class="wrap" style="display:grid;gap:12px">' +
+      '<section class="card" style="display:grid;gap:10px" id="dc-intro"><div class="row"><span class="cchip draft">Draft</span><span class="lvchip">NACD-style</span></div><p>' + esc(DC.intro) + '</p>' +
+      '<p class="note">' + DC.sources.map(x => 'Source: <a href="' + esc(x[1]) + '" target="_blank" rel="noopener">' + esc(x[0]) + '</a> (' + esc(x[2]) + ')').join('; ') + '</p></section>' +
+      '<section class="card" style="display:grid;gap:10px" id="dc-timed"><h2 class="ttl" style="font-size:18px">Timed run</h2><p id="dc-pace">' + esc(DC.pace) + ' Every case, in order, with flags and a review screen. It submits when the clock reaches zero.</p>' +
+      '<p class="note" id="dc-scoring">' + esc(DC.scoring) + '</p>' +
+      '<button class="tog" data-act="dc-pause-opt" aria-pressed="' + !!VIEW.allowPause + '">Allow pausing (the real exam does not)</button>' +
+      '<div class="row"><button class="btn btn-primary" data-act="dc-start">Start the timed run</button>' + (last ? '<button class="btn" data-act="dc-last">Last result</button>' : '') + '</div></section>' +
+      levelFilter() +
+      DC.groups.map(g => { const all = DC.cases.filter(c => c.domain === g.id), on = all.filter(showFor);
+        return '<section aria-labelledby="dg-' + g.id + '"><div class="section-h"><h2 id="dg-' + g.id + '">' + esc(g.title) + '</h2><span class="hint">' + all.length + ' cases</span></div><div class="items" id="dc-group-' + g.id + '">' +
+          on.map(c => { const p = dPractice(c.id); return itemRow('#case-' + c.id.toLowerCase(), c.title, c.steps.length + ' steps · ' + (p ? 'last practice: ' + p.right + ' of ' + p.n : 'not practiced'), c.status, c.levels); }).join('') + hiddenNote(all.length - on.length) + '</div></section>'; }).join('') +
+      (shown.length ? '' : '') +
+      '<div class="row">' + (anyDone ? '<button class="btn btn-quiet" data-act="dc-clear">Clear practice results</button>' : '') + '<a class="btn" href="#lane-' + DC.lane + '">Back to the lane</a></div>' +
+      '<p class="note" id="dc-saved">' + esc(dcs.statusText()) + '</p>' + foot() + '</main>';
+  }
+  function dcTop(r) {
+    return '<div class="playtop"><div class="wrap"><button class="iconbtn" data-act="dc-review" aria-label="Review the timed run">' + X + '</button><h1 class="ttl">Step ' + (r.i + 1) + ' of ' + r.ids.length + '</h1>' +
+      '<span class="meta"><span class="timer' + (dLeft(r) < 10 * 60000 ? ' low' : '') + '" id="dc-clock" role="timer" aria-label="Time left">' + dClock(dLeft(r)) + '</span></span></div></div>';
+  }
+  function renderDcStep(r) {
+    if (r.i < 0 || r.i >= r.ids.length) { r.i = 0; dPutRun(r); }
+    const id = r.ids[r.i], st = DSTEP[id], c = DCASE[st.cid], pick = r.picks[id], flagged = !!r.flags[id], lastStep = r.i + 1 === r.ids.length;
+    if (r.pausedAt) {
+      app.innerHTML = dcTop(r) + '<main class="wrap" style="display:grid;gap:12px"><section class="card" style="display:grid;gap:10px"><h2 class="ttl" style="font-size:20px">Paused</h2><p class="note">The clock is stopped and the case is hidden.</p>' +
+        '<div class="row"><button class="btn btn-primary" data-act="dc-resume">Resume</button></div></section></main>';
+      return;
+    }
+    const earlier = c.steps.slice(0, st.k);
+    app.innerHTML = dcTop(r) + '<main class="wrap" style="display:grid;gap:12px">' + dSituation(c, 'case ' + c.n + ' of ' + DC.cases.length + ' · step ' + (st.k + 1) + ' of ' + c.steps.length) +
+      (earlier.length ? '<details class="card earlier" id="dc-earlier"><summary>Earlier steps in this case (' + earlier.length + ')</summary><ol>' + earlier.map(x => '<li>' + esc(x.stem) + '</li>').join('') + '</ol></details>' : '') +
+      '<section class="card" style="display:grid;gap:10px" id="dq"><div class="row"><span class="qid">' + esc(dLabel(id)) + '</span>' + (flagged ? '<span class="cchip draft">Flagged</span>' : '') + '</div><p class="stem">' + esc(st.stem) + '</p>' +
+      '<div class="opts" role="radiogroup" aria-label="Options">' + st.options.map((o, j) => '<button class="opt' + (pick === j ? ' is-picked' : '') + '" role="radio" aria-checked="' + (pick === j) + '" data-act="dc-pick" data-id="' + esc(id) + '" data-j="' + j + '"><span class="key" aria-hidden="true">' + LTR[j] + '</span><span>' + esc(o) + '</span></button>').join('') + '</div></section>' +
+      '<div class="row"><button class="btn" data-act="dc-go" data-id="' + (r.i - 1) + '"' + (r.i === 0 ? ' disabled' : '') + '>Previous</button>' +
+      (!lastStep ? '<button class="btn btn-primary" data-act="dc-go" data-id="' + (r.i + 1) + '">Next</button>' : '<button class="btn btn-primary" data-act="dc-review">Review</button>') +
+      '<button class="tog" data-act="dc-flag" aria-pressed="' + flagged + '">Flag</button></div>' +
+      '<div class="row"><button class="btn btn-quiet" data-act="dc-review">Review (' + r.ids.filter(x => dAnswered(r.picks[x])).length + ' of ' + r.ids.length + ' answered)</button>' + (r.allowPause ? '<button class="btn btn-quiet" data-act="dc-pause">Pause</button>' : '') + '</div>' +
+      '<p class="note" id="dc-saved">' + esc(dcs.statusText()) + '</p></main>';
+  }
+  function renderDcReview(r) {
+    const left = r.ids.filter(id => !dAnswered(r.picks[id])).length, only = !!VIEW.flaggedOnly;
+    const cases = DC.cases.map(c => [c, r.ids.map((id, k) => [id, k]).filter(([id]) => DSTEP[id] && DSTEP[id].cid === c.id && (!only || r.flags[id]))]).filter(x => x[1].length);
+    app.innerHTML = '<div class="playtop"><div class="wrap"><button class="iconbtn" data-act="dc-go" data-id="' + r.i + '" aria-label="Back to the step">' + X + '</button><h1 class="ttl">Review</h1>' +
+      '<span class="meta"><span class="timer' + (dLeft(r) < 10 * 60000 ? ' low' : '') + '" id="dc-clock" role="timer" aria-label="Time left">' + dClock(dLeft(r)) + '</span></span></div></div>' +
+      '<main class="wrap" style="display:grid;gap:12px"><section class="card" style="display:grid;gap:10px" id="dc-review"><p class="note">' + (r.ids.length - left) + ' of ' + r.ids.length + ' answered · ' + Object.keys(r.flags).length + ' flagged. Tap a step to go to it.</p>' +
+      '<button class="tog" data-act="dc-flagged" aria-pressed="' + only + '">Only flagged</button>' +
+      cases.map(([c, steps]) => '<div class="mcase"><span class="k">Case ' + c.n + ': ' + esc(c.title) + '</span><div class="mgrid" role="list">' + steps.map(([id, k]) => '<button role="listitem" class="' + [dAnswered(r.picks[id]) ? 'ans' : '', r.flags[id] ? 'flg' : '', k === r.i ? 'cur' : ''].join(' ').trim() + '" data-act="dc-go" data-id="' + k + '" aria-label="Step ' + dLabel(id) + (dAnswered(r.picks[id]) ? ', answered' : ', not answered') + (r.flags[id] ? ', flagged' : '') + '">' + dLabel(id) + '</button>').join('') + '</div></div>').join('') +
+      (cases.length ? '' : '<p class="note">No flagged steps.</p>') +
+      '<div class="row"><button class="btn btn-primary" data-act="dc-submit">Submit the timed run</button><button class="btn" data-act="dc-go" data-id="' + r.i + '">Back to step ' + dLabel(r.ids[r.i]) + '</button></div>' +
+      '<div class="row"><button class="btn btn-quiet" data-act="dc-quit">Abandon this run</button></div><p class="note" id="dc-saved">' + esc(dcs.statusText()) + '</p></section>' + foot() + '</main>';
+  }
+  function renderDcResults(last) {
+    const misses = last.ids.filter(id => DSTEP[id] && last.picks[id] !== DSTEP[id].answer);
+    const tr = (name, b) => '<tr><td>' + name + '</td><td>' + b[0] + '/' + b[1] + '</td><td>' + dPct(b[0], b[1]) + '</td></tr>';
+    app.innerHTML = host.header('Timed run result', 'dc-list', '', 'Back to the director cases', 'Draft') + '<main class="wrap" style="display:grid;gap:12px">' +
+      '<section class="card" style="display:grid;gap:10px"><div class="row"><span class="cchip draft">Draft</span><span class="k">' + (last.timedOut ? 'Time ran out' : 'Submitted') + ' · ' + dClock(last.usedMs) + ' used of ' + dClock(DC_MS) + '</span></div>' +
+      '<div class="stat" id="dc-score"><div><span class="v">' + last.right + '/' + last.total + '</span><span class="l">steps right</span></div><div><span class="v">' + dPct(last.right, last.total) + '</span><span class="l">percent right</span></div></div>' +
+      '<p class="note" id="dc-scoring">' + esc(DC.scoring) + '</p>' +
+      '<div class="scroll"><table class="t" id="dc-by"><thead><tr><th>Competency group</th><th>Right</th><th>%</th></tr></thead><tbody>' + DC.groups.map(g => tr(esc(g.title), (last.by || {})[g.id] || [0, 0])).join('') + '</tbody></table></div>' +
+      '<div class="scroll"><table class="t" id="dc-bycase"><thead><tr><th>Case</th><th>Right</th><th>%</th></tr></thead><tbody>' + DC.cases.map(c => tr(esc(c.n + '. ' + c.title), (last.byCase || {})[c.id] || [0, 0])).join('') + '</tbody></table></div></section>' +
+      '<section aria-labelledby="dm-h"><div class="section-h"><h2 id="dm-h">Missed steps</h2><span class="hint">' + misses.length + ' · open one for the answer and why</span></div><div class="card" style="display:grid;gap:8px">' +
+      (misses.length ? '<div id="dc-misses" style="display:grid;gap:8px">' + misses.map(id => { const st = DSTEP[id], c = DCASE[st.cid], p = last.picks[id];
+        return '<details class="miss mk"><summary><span class="qid">' + esc(id) + '</span> ' + esc(c.title) + ' <span class="k">' + (!dAnswered(p) ? 'not answered' : 'you picked ' + LTR[p] + ', answer ' + LTR[st.answer]) + '</span></summary>' +
+          '<p class="stem">' + esc(st.stem) + '</p><ol class="mopts" type="A">' + st.options.map((o, j) => '<li class="' + (j === st.answer ? 'is-right' : j === p ? 'is-wrong' : '') + '">' + esc(o) + (j === st.answer ? ' <span class="k">answer</span>' : j === p ? ' <span class="k">your pick</span>' : '') + '</li>').join('') + '</ol>' +
+          '<p class="why"><b>Why:</b> ' + esc(st.why) + '</p>' + (dAnswered(p) && st.whyNot[p] ? '<p class="why"><b>Your pick ' + LTR[p] + ':</b> ' + esc(st.whyNot[p]) + '</p>' : '') +
+          dLessons(st.lessons) + '<p><a href="#case-' + esc(c.id.toLowerCase()) + '">Practice this case</a></p></details>'; }).join('') + '</div>' : '<p class="note">None.</p>') + '</div></section>' +
+      '<div class="row"><button class="btn btn-primary" data-act="dc-start">Start a new timed run</button><button class="btn" data-act="dc-list">Back to the director cases</button></div><p class="note" id="dc-saved">' + esc(dcs.statusText()) + '</p>' + foot() + '</main>';
+  }
+  // Practice one case: the situation, then one step at a time with feedback; earlier steps stay listed above.
+  function renderDcase() {
+    const c = DCASE[VIEW.id]; if (!c) return host.go('dcases', {});
+    const picks = VIEW.picks || (VIEW.picks = []), k = Math.min(VIEW.k || 0, c.steps.length), done = picks.length === c.steps.length && k >= c.steps.length - 1 && dAnswered(picks[c.steps.length - 1]);
+    const right = picks.filter((p, i) => p === c.steps[i].answer).length, prev = dPractice(c.id);
+    const stepCard = (st, i, open) => { const p = picks[i], has = dAnswered(p);
+      return '<section class="card" style="display:grid;gap:10px" id="dstep-' + (i + 1) + '"><div class="row"><span class="qid">' + esc(st.id) + '</span><span class="k">Step ' + (i + 1) + ' of ' + c.steps.length + '</span></div><p class="stem">' + esc(st.stem) + '</p>' +
+        '<div class="opts" role="group" aria-label="Options">' + st.options.map((o, j) => { const cls = !has ? '' : j === st.answer ? ' is-correct' : j === p ? ' is-wrong' : '';
+          return '<button class="opt' + cls + '" data-act="dc-ppick" data-j="' + j + '"' + (has || !open ? ' disabled' : '') + '><span class="key" aria-hidden="true">' + LTR[j] + '</span><span>' + esc(o) + (has && j === st.answer ? '<span class="tag">Answer</span>' : has && j === p ? '<span class="tag">Your pick</span>' : '') + '</span></button>'; }).join('') + '</div>' +
+        (has ? '<p class="verdict ' + (p === st.answer ? 'ok' : 'bad') + '">' + (p === st.answer ? 'Right' : 'Not quite') + '</p><p>' + esc(st.why) + '</p>' + (p !== st.answer ? '<p class="note">' + esc(st.whyNot[p]) + '</p>' : '') + dSources(st.sources) + dLessons(st.lessons) : '') + '</section>'; };
+    const shownSteps = c.steps.slice(0, Math.min(c.steps.length, k + 1));
+    app.innerHTML = host.header('Practice · ' + c.id, 'dc-list', '', 'Back to the director cases', (Math.min(k, c.steps.length - 1) + 1) + '/' + c.steps.length) + '<main class="wrap" style="display:grid;gap:12px">' +
+      dSituation(c, c.steps.length + ' steps') +
+      '<div class="row">' + draftChip(c) + lvChips(c.levels) + (prev ? '<span class="k">Last practice: ' + prev.right + ' of ' + prev.n + '</span>' : '') + '</div>' +
+      shownSteps.map((st, i) => stepCard(st, i, i === k)).join('') +
+      (!done && dAnswered(picks[k]) ? '<div class="row"><button class="btn btn-primary" data-act="dc-pnext">Next step</button></div>' : '') +
+      (done ? '<section class="card" style="display:grid;gap:10px" id="dc-case-score"><h2 class="ttl" style="font-size:20px">' + right + ' of ' + c.steps.length + ' right</h2>' +
+        (c.links.length ? '<h3 class="k">Linked from the other apps</h3><ul class="src">' + c.links.map(x => '<li><a href="' + esc(x[1]) + '" target="_blank" rel="noopener">' + esc(x[0]) + '</a></li>').join('') + '</ul>' : '') +
+        '<div class="row"><button class="btn btn-primary" data-act="dc-again">Practice this case again</button>' + (dNext(c) ? '<a class="btn" href="#case-' + esc(dNext(c).id.toLowerCase()) + '">Next case</a>' : '') + '<button class="btn" data-act="dc-list">All cases</button></div></section>' : '') +
+      (picks.length && !done ? '<div class="row"><button class="btn btn-quiet" data-act="dc-restart">Start this case over</button></div>' : '') +
+      '<p class="note" id="dc-saved">' + esc(dcs.statusText()) + '</p>' + foot() + '</main>';
+  }
+  const dNext = c => { const i = DC.cases.findIndex(x => x.id === c.id); return DC.cases[i + 1] || null; };
   const SIMS = { '#run-cxn-1': { B: CXB, meta: () => cxMeta() }, '#run-cxn-2': { B: TXB, meta: () => txMeta() } };
 
   function foot() {
@@ -424,7 +593,7 @@ table.t.tx td, table.t.tx th { padding: 5px 6px; }
       '<p>Engines: study-kit ' + esc(BANK.kitVersion) + '. Claude grading and role-plays work when this page is open in Claude; everything else works without it.</p></footer>';
   }
 
-  const SCREENS = Object.assign({ home: renderHome, lane: renderLane, deck: renderDeck, lesson: renderLesson, practice: renderPractice, cards: renderCards, cx: renderCx, tx: renderTx }, craft.screens, sims.screens);
+  const SCREENS = Object.assign({ home: renderHome, lane: renderLane, deck: renderDeck, lesson: renderLesson, practice: renderPractice, cards: renderCards, cx: renderCx, tx: renderTx, dcases: renderDcases, dcase: renderDcase }, craft.screens, sims.screens);
   const ACT = Object.assign({
     home() { history.replaceState(null, '', location.pathname + location.search); host.go('home', {}); },
     lane(t) { const l = laneById(t.dataset.id); if (!l || !l.active) return; prefs.put('lane', { ts: Date.now(), v: l.id }); history.replaceState(null, '', '#lane-' + l.id); host.go('lane', { id: l.id }); },
@@ -456,7 +625,30 @@ table.t.tx td, table.t.tx th { padding: 5px 6px; }
       if (r.ok && (!b || sc > b.score)) tx.put('best', { ts: Date.now(), rv: TX_RV, score: sc }); host.go('tx', { debrief: true }); },
     'tx-reset'() { host.confirm('Start over?', 'Every initiative goes back to continue at both checkpoints.', 'Start over', () => { txSave(ALLCC.slice()); host.go('tx', {}); }); },
     'tx-debrief'() { host.go('tx', { debrief: true }); },
-    'tx-again'() { host.go('tx', {}); }
+    'tx-again'() { host.go('tx', {}); },
+    // Director cases
+    'dc-list'() { history.replaceState(null, '', DC.route); host.go('dcases', {}); },
+    'dc-pause-opt'() { VIEW.allowPause = !VIEW.allowPause; host.keepScroll(); },
+    'dc-start'() { history.replaceState(null, '', DC.route); dcs.put('run', { ts: Date.now(), ids: dAllSteps(), picks: {}, flags: {}, start: Date.now(), allowPause: !!VIEW.allowPause, pausedMs: 0, pausedAt: 0, i: 0 }); host.go('dcases', {}); },
+    'dc-pick'(t) { const r = drun(); if (!r || r.pausedAt) return; const id = t.dataset.id, st = DSTEP[id], j = +t.dataset.j; if (!st || r.ids.indexOf(id) === -1 || !(j >= 0 && j < 4)) return; r.picks[id] = j; dPutRun(r); host.keepScroll(); },
+    'dc-flag'() { const r = drun(); if (!r) return; const id = r.ids[r.i]; if (r.flags[id]) delete r.flags[id]; else r.flags[id] = 1; dPutRun(r); host.keepScroll(); },
+    'dc-go'(t) { const r = drun(); if (!r) return; r.i = Math.max(0, Math.min(r.ids.length - 1, +t.dataset.id)); dPutRun(r); VIEW.review = false; host.render(); window.scrollTo(0, 0); },
+    'dc-review'() { VIEW.review = true; VIEW.flaggedOnly = false; host.render(); window.scrollTo(0, 0); },
+    'dc-flagged'() { VIEW.flaggedOnly = !VIEW.flaggedOnly; host.keepScroll(); },
+    'dc-pause'() { const r = drun(); if (!r || !r.allowPause || r.pausedAt) return; r.pausedAt = Date.now(); dPutRun(r); host.keepScroll(); },
+    'dc-resume'() { const r = drun(); if (!r || !r.pausedAt) return; r.pausedMs += Date.now() - r.pausedAt; r.pausedAt = 0; dPutRun(r); host.keepScroll(); },
+    'dc-submit'() { const r = drun(); if (!r) return; const left = r.ids.filter(id => !dAnswered(r.picks[id])).length;
+      host.confirm('Submit the timed run?', left ? left + ' step' + (left === 1 ? ' is' : 's are') + ' not answered and will count as wrong.' : 'Every step is answered.', 'Submit', () => dFinish(r)); },
+    'dc-quit'() { host.confirm('Abandon this run?', 'Your answers so far are discarded and nothing is scored.', 'Abandon', () => { dcs.put('run', { ts: Date.now(), done: true }); host.go('dcases', {}); }); },
+    'dc-last'() { host.go('dcases', { results: true }); },
+    'dc-clear'() { host.confirm('Clear practice results?', 'The saved score for every practiced case is removed. Timed run results are kept.', 'Clear', () => { DC.cases.forEach(c => { if (dPractice(c.id)) dcs.put(c.id, { ts: Date.now(), n: 0 }); }); host.keepScroll(); }); },
+    'dc-ppick'(t) { const c = DCASE[VIEW.id]; if (!c) return; const k = VIEW.k || 0, st = c.steps[k], j = +t.dataset.j; if (!st || dAnswered(VIEW.picks[k]) || !(j >= 0 && j < 4)) return;
+      VIEW.picks[k] = j;
+      if (k === c.steps.length - 1) dcs.put(c.id, { ts: Date.now(), n: c.steps.length, right: VIEW.picks.filter((p, i) => p === c.steps[i].answer).length, picks: VIEW.picks.slice() });
+      host.keepScroll(); },
+    'dc-pnext'() { const c = DCASE[VIEW.id]; if (!c || !dAnswered(VIEW.picks[VIEW.k || 0])) return; VIEW.k = Math.min(c.steps.length - 1, (VIEW.k || 0) + 1); host.render(); const el = document.getElementById('dstep-' + (VIEW.k + 1)); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start' }); },
+    'dc-restart'() { host.confirm('Start this case over?', 'Your answers in this case so far are cleared. A saved score from an earlier practice is kept.', 'Start over', () => { host.go('dcase', { id: VIEW.id, k: 0, picks: [] }); }); },
+    'dc-again'() { host.go('dcase', { id: VIEW.id, k: 0, picks: [] }); }
   }, craft.actions, sims.actions);
   function render() { (SCREENS[SCREEN] || renderHome)(); }
 
@@ -470,6 +662,8 @@ table.t.tx td, table.t.tx th { padding: 5px 6px; }
     if ((m = /^#lesson-([a-z][a-z0-9]*-\d+)$/.exec(h || '')) && LESSONS[m[1]]) { host.go('lesson', { id: m[1] }); return true; }
     if (h === '#run-cxn-1') { host.go('cx', {}); return true; }
     if (h === '#run-cxn-2') { host.go('tx', {}); return true; }
+    if (h === DC.route) { host.go('dcases', {}); return true; }
+    if ((m = /^#case-(cxb-\d+)$/.exec(h || '')) && DCASE[m[1].toUpperCase()]) { host.go('dcase', { id: m[1].toUpperCase(), k: 0, picks: [] }); return true; }
     return craft.route(h) || sims.route(h);
   }
   document.addEventListener('click', e => { const t = e.target.closest('[data-act]'); if (!t || t.disabled) return; const fn = ACT[t.dataset.act]; if (fn) fn(t, e); });
@@ -488,10 +682,10 @@ table.t.tx td, table.t.tx th { padding: 5px 6px; }
     try { const fn = await C.use('sample'); if (typeof fn === 'function') { SAMPLE = fn; if (SCREEN !== 'home' && SCREEN !== 'lane') host.keepScroll(); } } catch (e) { /* not granted */ }
     try {
       const db = await C.use('db'), user = await C.use('user'), uid = user && await user.id();
-      if (db && uid) { prefs.attach(db, uid); decks.attach(db, uid); cx.attach(db, uid); tx.attach(db, uid); craft.attach(db, uid); sims.attach(db, uid); if (SCREEN === 'home' || SCREEN === 'lane') host.keepScroll(); }
+      if (db && uid) { prefs.attach(db, uid); decks.attach(db, uid); cx.attach(db, uid); tx.attach(db, uid); dcs.attach(db, uid); craft.attach(db, uid); sims.attach(db, uid); if (SCREEN === 'home' || SCREEN === 'lane') host.keepScroll(); }
     } catch (e) { /* saved on this device only */ }
   })();
-  window.__cx = { craft, sims, prefs, decks, cx, tx, host };
+  window.__cx = { craft, sims, prefs, decks, cx, tx, dcs, host, DSTEP, DCASE, dFinish };
 })();
 </script>
 </body>

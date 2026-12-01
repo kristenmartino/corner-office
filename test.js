@@ -3,7 +3,9 @@
 // the bank (shapes, every keyed answer marked Right, why-nots, cards, the level filter), the capital allocation sim CXN-1
 // (reference plans played through the page equal the engine, live figures, a plan that breaks the debt limit gets no score
 // and says why, a draft surviving a reload, start over, best so far), the in-page confirm dialog, persistence after a
-// reload, and study-kit's idle-write check against a database stand-in that sorts keys.
+// reload, study-kit's idle-write check against a database stand-in that sorts keys, and the director cases (Boardroom lane:
+// the section page, practice through every step of a case, the timed run with flags, review, submit, time-out and results
+// by competency group; with a fixture until the content lands: CASES_DIR=/tmp/fixture node build.js && node test.js).
 // The deck checks follow BANK.decks (fnd1 and stp1 once lanes.js places them), so they also run with no decks.
 // The stand-in lives in the test process (exposeBinding), so it survives the reload that plays the second device.
 // Native dialogs are stubbed to fail loudly: the claude.ai frame refuses window.confirm.
@@ -25,6 +27,7 @@ const URL = 'file://' + file;
 const BANK = JSON.parse(/const BANK = (.*?);<\/script>/s.exec(html)[1]);
 const CXB = BANK.capital, CXD = CXB.data, REF = k => CXB.ref.find(x => x.k === k);
 const TXB = BANK.transformation, TXD = TXB.data, TREF = k => TXB.ref.find(x => x.k === k);
+const DC = BANK.cases, DSTEPS = [].concat(...(DC.cases || []).map(c => c.steps));
 const n2 = x => (x < 0 ? '−' : '') + Math.abs(x).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const OUTLINE = { fnd1: [5, 12, 10], stp1: [5, 12, 10], dir1: [4, 10, 8], cpa1: [5, 12, 10], xtm1: [5, 12, 10], cbd1: [5, 12, 10], pnl1: [4, 10, 8], ivc1: [4, 10, 8], cmk1: [4, 10, 8], scn1: [4, 10, 8], pcd1: [5, 12, 10], exe1: [4, 10, 8], cso1: [4, 10, 8], tfo1: [5, 12, 10], vcp1: [4, 10, 8], ctf1: [4, 10, 8], trn1: [5, 12, 10], xto1: [4, 10, 8] };
 const m1 = x => (x < 0 ? '−' : '') + '$' + Math.abs(x).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + 'M';
@@ -120,6 +123,19 @@ function ok(c, m) { if (c) pass++; else { fails.push(m); console.log('FAIL', m);
     await go(page, '#lane-chief-transformation-officer', '.secrow'); await fit(page, tag + ' Chief Transformation Officer lane');
     for (const p of BANK.craft) { await page.goto(URL + '#packet-' + p.id.toLowerCase()); await page.waitForTimeout(150); await fit(page, tag + ' packet ' + p.id); }
     for (const r of BANK.roleplays) { await page.goto(URL + '#rp-' + r.id.toLowerCase()); await page.waitForTimeout(150); await fit(page, tag + ' role-play ' + r.id); }
+    await go(page, '#lane-boardroom', '.secrow'); await fit(page, tag + ' Boardroom lane');
+    await go(page, '#cases-boardroom', DC.placed ? '#dc-intro' : '.playtop'); await fit(page, tag + ' director cases');
+    if (DC.placed) {
+      for (const c of DC.cases) { await go(page, '#case-' + c.id.toLowerCase(), '#dc-situation');
+        for (let k = 0; k < c.steps.length; k++) { await page.locator('[data-act="dc-ppick"]:not([disabled])').first().click(); if (k + 1 < c.steps.length) await act(page, 'dc-pnext'); }
+        await page.waitForSelector('#dc-case-score'); await fit(page, tag + ' case practice ' + c.id); }
+      await go(page, '#cases-boardroom', '#dc-intro'); await act(page, 'dc-start'); await page.waitForSelector('#dq'); await fit(page, tag + ' timed run step');
+      await page.evaluate(() => { const m = window.__cx.dcs, r = m.get('run'); m.put('run', Object.assign({}, r, { i: r.ids.length - 1 })); });
+      await go(page, '#cases-boardroom', '#dc-earlier'); await page.locator('#dc-earlier summary').click(); await fit(page, tag + ' timed run, last step with earlier steps open');
+      await act(page, 'dc-review'); await page.waitForSelector('.mgrid'); await fit(page, tag + ' timed run review');
+      await page.evaluate(() => { const m = window.__cx.dcs, r = m.get('run'); window.__cx.dFinish(Object.assign({}, r, { picks: {} })); });
+      await page.waitForSelector('#dc-score'); await page.locator('#dc-misses details').first().click(); await fit(page, tag + ' timed run result');
+    }
     await go(page, '#run-cxn-2', '#tx2-h'); await fit(page, tag + ' transformation plan');
     await playTx(page, TREF('best').plan); await fit(page, tag + ' transformation debrief');
     await playTx(page, TREF('all').plan); await fit(page, tag + ' transformation debrief, a plan over a cap');
@@ -127,7 +143,7 @@ function ok(c, m) { if (c) pass++; else { fails.push(m); console.log('FAIL', m);
     await act(page, 'theme', scheme === 'dark' ? 'light' : 'dark');
     ok(await page.evaluate(() => document.documentElement.getAttribute('data-theme')) === (scheme === 'dark' ? 'light' : 'dark'), tag + ' theme switch sets data-theme');
     await fit(page, tag + ' home, forced other theme');
-    for (const h of ['#lane-chief-executive-officer', '#lane-chief-strategy-officer', '#lane-chief-transformation-officer', '#run-cxn-1', '#run-cxn-2'].concat(BANK.decks.map(d => '#deck-' + d.id), lessonIds.slice(0, 2).map(id => '#lesson-' + id))) { await go(page, h); await fit(page, tag + ' forced other theme ' + h); }
+    for (const h of ['#lane-chief-executive-officer', '#lane-chief-strategy-officer', '#lane-chief-transformation-officer', '#lane-boardroom', '#cases-boardroom', '#run-cxn-1', '#run-cxn-2'].concat(DC.placed ? ['#case-cxb-1'] : []).concat(BANK.decks.map(d => '#deck-' + d.id), lessonIds.slice(0, 2).map(id => '#lesson-' + id))) { await go(page, h); await fit(page, tag + ' forced other theme ' + h); }
     await go(page, '#run-cxn-1', '[data-act="cx-debrief"]'); await act(page, 'cx-debrief'); await page.waitForSelector('#cx-score'); await fit(page, tag + ' capital debrief, forced other theme');
     await ctx.close();
   }
@@ -139,16 +155,18 @@ function ok(c, m) { if (c) pass++; else { fails.push(m); console.log('FAIL', m);
     ok(/Corner Office/.test(await page.locator('.brand').textContent()), 'brand reads Corner Office');
     const lanes = await page.locator('.lanebtn').evaluateAll(b => b.map(x => ({ id: x.dataset.id, off: x.disabled, t: x.textContent })));
     ok(lanes.map(l => l.id).join() === 'chief-executive-officer,chief-strategy-officer,chief-transformation-officer,boardroom', 'lane order ' + lanes.map(l => l.id).join());
-    ok(lanes.filter(l => !l.off).map(l => l.id).join() === 'chief-executive-officer,chief-strategy-officer,chief-transformation-officer', 'Phase 3b: the CEO, Chief Strategy Officer and Chief Transformation Officer lanes are open');
-    ok(lanes.filter(l => l.off).length === 1 && lanes.filter(l => l.off).every(l => /Later$/.test(l.t)), 'Boardroom shows Later');
+    ok(lanes.filter(l => !l.off).map(l => l.id).join() === 'chief-executive-officer,chief-strategy-officer,chief-transformation-officer,boardroom', 'Phase 4b: all four lanes are open');
+    ok(lanes.filter(l => l.off).length === 0 && lanes.every(l => !/Later$/.test(l.t)), 'no lane shows Later');
     const names = ['CEO, President and General Manager', 'Chief Strategy Officer', 'Chief Transformation Officer', 'Boardroom'];
     ok(names.every((n, i) => lanes[i].t.indexOf(n) === 0), 'lane names use full titles');
     const text = await page.locator('main').textContent();
     ok(!/\b(CDO|CRO|CPO|CCO|CSO|CTO)\b/.test(text.replace(/\((CDO|CRO|CPO|CCO|CSO|CTO)\)/g, '')), 'no bare colliding acronyms on the home screen');
-    await page.locator('.lanebtn[data-id="boardroom"]').click({ force: true }); await page.waitForTimeout(100);
-    ok(await page.locator('.lanebtn').count() === 4, 'a Later lane does not open');
-    await page.goto(URL + '#lane-boardroom'); await page.waitForSelector('.lanebtn');
-    ok(await page.locator('.planrow').count() === 0, 'route to a Later lane falls back to the lane picker');
+    await act(page, 'lane', 'boardroom'); await page.waitForSelector('.secrow');
+    ok(/#lane-boardroom$/.test(page.url()), 'opening the Boardroom lane sets #lane-boardroom');
+    ok((await page.locator('.secrow[id]').evaluateAll(r => r.map(x => x.id))).join() === 'boardroom-director-cases', 'the Boardroom lane lists the director cases section');
+    ok((await page.locator('.planrow').evaluateAll(r => r.map(x => x.textContent))).length === 1 && /capstone/.test(await page.locator('.planrow').first().textContent()), 'the Boardroom capstone sim stays Planned, and the case row is gone from Planned');
+    ok(DC.placed ? await page.locator('#boardroom-director-cases a.itemrow[href="#cases-boardroom"]').count() === 1 : /Planned/.test(await page.locator('#boardroom-director-cases').textContent()), 'the director cases row ' + (DC.placed ? 'links #cases-boardroom' : 'shows Planned until the five files land'));
+    ok(!BARE(await page.locator('main').textContent()), 'no bare colliding acronyms on the Boardroom lane');
     await page.goto(URL); await page.waitForSelector('.lanebtn');
     await act(page, 'lane', 'chief-executive-officer'); await page.waitForSelector('.secrow');
     ok(/#lane-chief-executive-officer$/.test(page.url()), 'opening the CEO lane sets #lane-chief-executive-officer');
@@ -379,6 +397,116 @@ function ok(c, m) { if (c) pass++; else { fails.push(m); console.log('FAIL', m);
     await ctx.close();
   }
 
+  // ---- 2e. director cases: the build's shape and placement; practice through every step; the timed run (flags, review,
+  // submit with a blank, results by competency group, time-out, reload); level filter; no bare acronyms
+  {
+    const { ctx, page } = await newPage();
+    ok(DC.minutes === 94 && DC.route === '#cases-boardroom' && BANK.prefix.case === 'CXB', 'director cases: 94 minutes (150 ÷ 16 × 10, rounded up), route #cases-boardroom, prefix CXB');
+    ok(DC.groups.map(g => g.id).join() === 'role,committees,ceo,oversight,emerging', 'director cases: five competency groups in NACD\'s order');
+    ok(DC.scoring === 'No pass mark is set for this practice.', 'director cases: the only scoring statement is that no pass mark is set');
+    if (!DC.placed) {
+      await go(page, '#cases-boardroom', '.playtop');
+      ok(/being written/.test(await page.locator('main').textContent()), 'director cases: the page says the cases are being written until the five files land');
+    } else {
+      ok(DC.cases.map(c => c.id).join() === 'CXB-1,CXB-2,CXB-3,CXB-4,CXB-5,CXB-6,CXB-7,CXB-8,CXB-9,CXB-10', 'director cases: CXB-1..10 in order');
+      ok(DC.cases.every((c, i) => c.domain === DC.groups[Math.floor(i / 2)].id && c.steps.length >= 3 && c.steps.length <= 4 && c.steps.every((st, k) => st.id === c.id + '.' + (k + 1) && st.options.length === 4 && st.answer >= 0 && st.answer < 4)), 'director cases: two per group, three or four steps each, step ids CXB-n.k, four options');
+      const deckStems = new Set([].concat(...BANK.decks.map(d => d.questions.map(q => q.stem.trim().toLowerCase()))));
+      ok(DSTEPS.every(st => !deckStems.has(st.stem.trim().toLowerCase())) && !BARE(JSON.stringify(DC.cases)), 'director cases: no step repeats a deck stem; no bare colliding acronym');
+      for (const g of DC.groups) { const st = [].concat(...DC.cases.filter(c => c.domain === g.id).map(c => c.steps)), pos = [0, 0, 0, 0]; st.forEach(x => pos[x.answer]++);
+        ok(pos.every(x => x >= Math.floor(0.2 * st.length) && x <= Math.ceil(0.3 * st.length)), 'director cases ' + g.id + ': keys spread over A–D (' + pos.join('/') + ')'); }
+      // the section page
+      await go(page, '#cases-boardroom', '#dc-intro');
+      const txt = await page.locator('main').textContent();
+      ok(!BARE(txt) && /94 minutes/.test(await page.locator('#dc-pace').textContent()) && (await page.locator('#dc-scoring').textContent()) === 'No pass mark is set for this practice.', 'director cases: intro, pace and the no-pass-mark line');
+      ok(DC.groups.every(g => txt.indexOf(g.title) !== -1), 'director cases: the page lists every competency group');
+      for (const g of DC.groups) ok((await page.locator('#dc-group-' + g.id + ' a.itemrow').evaluateAll(a => a.map(x => x.getAttribute('href')))).join() === DC.cases.filter(c => c.domain === g.id).map(c => '#case-' + c.id.toLowerCase()).join(), 'director cases: group ' + g.id + ' lists its two cases with Practice links');
+      // practice: CXB-1 through every step, right answers; CXB-2 all wrong; feedback and the case score
+      const c1 = DC.cases[0];
+      await page.locator('a.itemrow[href="#case-cxb-1"]').click(); await page.waitForSelector('#dc-situation');
+      ok(/#case-cxb-1$/.test(page.url()) && (await page.locator('#dc-situation').textContent()).indexOf(c1.situation) !== -1, 'practice: #case-cxb-1 opens with the situation');
+      ok(await page.locator('#dstep-2').count() === 0, 'practice: one step at a time');
+      for (let k = 0; k < c1.steps.length; k++) {
+        const st = c1.steps[k];
+        await page.locator('#dstep-' + (k + 1) + ' [data-act="dc-ppick"][data-j="' + st.answer + '"]').click();
+        const card = await page.locator('#dstep-' + (k + 1)).textContent();
+        ok(/Right/.test(await page.locator('#dstep-' + (k + 1) + ' .verdict').textContent()) && card.indexOf(st.why) !== -1, 'practice: step ' + st.id + ' marks the key Right and shows the why');
+        if (k + 1 < c1.steps.length) { ok(await page.locator('#dc-case-score').count() === 0, 'practice: no case score before the last step'); await act(page, 'dc-pnext'); }
+      }
+      await page.waitForSelector('#dc-case-score');
+      ok((await page.locator('#dc-case-score h2').textContent()) === c1.steps.length + ' of ' + c1.steps.length + ' right', 'practice: the case score after the last step');
+      ok((await page.evaluate(() => window.__cx.dcs.get('CXB-1'))).right === c1.steps.length, 'practice: the case result is saved');
+      const c2 = DC.cases[1];
+      await go(page, '#case-cxb-2', '#dc-situation');
+      for (let k = 0; k < c2.steps.length; k++) { const st = c2.steps[k], w = (st.answer + 1) % 4;
+        await page.locator('#dstep-' + (k + 1) + ' [data-act="dc-ppick"][data-j="' + w + '"]').click();
+        ok((await page.locator('#dstep-' + (k + 1)).textContent()).indexOf(st.whyNot[w]) !== -1, 'practice: a wrong pick on ' + st.id + ' shows its why-not');
+        if (k === 0) { await act(page, 'dc-restart'); await page.waitForSelector('.cfm'); await page.locator('[data-cfm="cancel"]').click(); ok(await page.locator('#dstep-1 .verdict').count() === 1, 'practice: Start over asks first, and Cancel keeps the answers'); }
+        if (k + 1 < c2.steps.length) await act(page, 'dc-pnext'); }
+      ok((await page.locator('#dc-case-score h2').textContent()) === '0 of ' + c2.steps.length + ' right', 'practice: all wrong scores 0');
+      await page.reload(); await go(page, '#cases-boardroom', '#dc-intro');
+      ok(/last practice: 4 of 4|last practice: \d of \d/.test(await page.locator('a.itemrow[href="#case-cxb-1"]').textContent()) && /last practice: 0 of/.test(await page.locator('a.itemrow[href="#case-cxb-2"]').textContent()), 'practice: results survive a reload and show on the list');
+      // level filter: hide C-level; cases tagged only C-level are hidden
+      await act(page, 'level', 'c-level');
+      const lv = DC.cases.filter(c => c.levels.some(x => x !== 'c-level')).length;
+      ok(await page.locator('a.itemrow[href^="#case-"]').count() === lv, 'director cases: the level filter hides cases at other levels (' + lv + ' shown)');
+      await act(page, 'level', 'c-level');
+      // clear practice results asks first
+      await act(page, 'dc-clear'); await page.waitForSelector('.cfm'); await page.locator('[data-cfm="ok"]').click(); await page.waitForTimeout(50);
+      ok(/not practiced/.test(await page.locator('a.itemrow[href="#case-cxb-1"]').textContent()) && await page.locator('[data-act="dc-clear"]').count() === 0, 'practice: Clear practice results (confirmed) clears them');
+      // the timed run
+      await act(page, 'dc-start'); await page.waitForSelector('#dq');
+      const run0 = await page.evaluate(() => window.__cx.dcs.get('run'));
+      ok(run0.ids.join() === DSTEPS.map(s => s.id).join(), 'timed run: every step of every case, in order (' + run0.ids.length + ')');
+      ok(/^1:3[34]:\d\d$/.test((await page.locator('#dc-clock').textContent()).trim()), 'timed run: the clock starts at 1:34:00');
+      ok((await page.locator('#dc-situation').textContent()).indexOf(DC.cases[0].situation) !== -1, 'timed run: the step shows its case\'s situation');
+      await page.locator('[data-act="dc-pick"][data-j="' + DSTEPS[0].answer + '"]').click();
+      ok((await page.evaluate(() => window.__cx.dcs.get('run').picks[window.__cx.dcs.get('run').ids[0]])) === DSTEPS[0].answer, 'timed run: a pick is saved');
+      ok(await page.locator('#dq .opt.is-picked').count() === 1, 'timed run: the picked option is marked');
+      await act(page, 'dc-flag'); ok((await page.evaluate(() => window.__cx.dcs.get('run').flags[window.__cx.dcs.get('run').ids[0]])) === 1, 'timed run: a flag is saved');
+      await act(page, 'dc-go', '1'); await page.waitForSelector('#dc-earlier');
+      ok((await page.locator('#dc-earlier').textContent()).indexOf(DSTEPS[0].stem) !== -1, 'timed run: a later step lists the earlier steps of its case');
+      await act(page, 'dc-review'); await page.waitForSelector('.mgrid');
+      ok(await page.locator('.mgrid button').count() === DSTEPS.length && await page.locator('.mgrid button.flg').count() === 1 && await page.locator('.mcase').count() === 10, 'timed run: review lists every step by case, one flagged');
+      ok((await page.locator('.mcase .k').allTextContents()).join('|') === DC.cases.map((c, i) => 'Case ' + (i + 1) + ': ' + c.title).join('|'), 'timed run: review labels each case by number and title');
+      await act(page, 'dc-flagged'); ok(await page.locator('.mgrid button').count() === 1, 'timed run: only flagged filter');
+      // answer every step but three: two wrong and one blank
+      const picks = {}; DSTEPS.forEach((st, i) => { if (i === 2) return; picks[st.id] = i === 0 || i === 5 ? (st.answer + 1) % 4 : st.answer; });
+      await page.evaluate(p => { const m = window.__cx.dcs, r = m.get('run'); m.put('run', Object.assign({}, r, { picks: p })); }, picks);
+      await go(page, '#cases-boardroom', '#dq'); await act(page, 'dc-review'); await page.waitForSelector('.mgrid'); await act(page, 'dc-submit'); await page.waitForSelector('.cfm');
+      ok(/1 step is not answered/.test(await page.locator('.cfm').textContent()), 'timed run: submit warns about the unanswered step');
+      await page.locator('[data-cfm="ok"]').click(); await page.waitForSelector('#dc-score');
+      const want = DSTEPS.length - 3;
+      ok((await page.locator('#dc-score .v').first().textContent()).trim() === want + '/' + DSTEPS.length, 'timed run: the score counts two wrong and one blank (' + want + '/' + DSTEPS.length + ')');
+      ok(await page.locator('#dc-misses details').count() === 3 && await page.locator('#dc-by tbody tr').count() === 5 && await page.locator('#dc-bycase tbody tr').count() === 10, 'timed run: three misses; five group rows and ten case rows');
+      ok((await page.locator('#dc-scoring').textContent()) === 'No pass mark is set for this practice.' && !/pass mark (is|of) \d|passing|you passed|you failed/i.test(await page.locator('main').textContent()), 'timed run: says only that no pass mark is set');
+      const last = await page.evaluate(() => window.__cx.dcs.get('last'));
+      const byWant = {}; DC.cases.forEach(c => c.steps.forEach(st => { const b = byWant[c.domain] = byWant[c.domain] || [0, 0]; b[1]++; if (picks[st.id] === st.answer) b[0]++; }));
+      ok(JSON.stringify(DC.groups.map(g => last.by[g.id])) === JSON.stringify(DC.groups.map(g => byWant[g.id])) && Object.values(last.by).reduce((a, b) => a + b[0], 0) === want, 'timed run: results by group equal the picks (' + JSON.stringify(last.by) + ')');
+      ok(!BARE(await page.locator('main').textContent()) && !/undefined|NaN/.test(await page.locator('main').textContent()), 'timed run: no bare colliding acronyms or unfilled values in the results');
+      ok((await page.locator('#dc-bycase tbody td:first-child').allTextContents()).join('|') === DC.cases.map((c, i) => (i + 1) + '. ' + c.title).join('|'), 'timed run: results list each case by number and title');
+      await page.reload(); await go(page, '#cases-boardroom', '#dc-intro');
+      ok(await page.locator('[data-act="dc-last"]').count() === 1, 'timed run: the last result survives a reload');
+      await act(page, 'dc-last'); await page.waitForSelector('#dc-score'); ok((await page.locator('#dc-score .v').first().textContent()).trim() === want + '/' + DSTEPS.length, 'timed run: Last result shows it');
+      // a run in progress survives a reload; abandoning asks first; time-out submits
+      await act(page, 'dc-start'); await page.waitForSelector('#dq'); await page.locator('[data-act="dc-pick"][data-j="0"]').click();
+      await page.reload(); await page.waitForSelector('#dq');
+      ok(await page.locator('#dq .opt.is-picked[data-j="0"]').count() === 1, 'timed run: a run in progress survives a reload');
+      await go(page, '#lane-boardroom', '.secrow'); ok(/Timed run in progress/.test(await page.locator('#boardroom-director-cases').textContent()), 'the lane shows the run in progress');
+      await go(page, '#cases-boardroom', '#dq'); await act(page, 'dc-review'); await page.waitForSelector('.mgrid');
+      await act(page, 'dc-quit'); await page.waitForSelector('.cfm'); await page.locator('[data-cfm="ok"]').click(); await page.waitForSelector('#dc-intro');
+      ok(!(await page.evaluate(() => { const r = window.__cx.dcs.get('run'); return r && !r.done; })), 'timed run: Abandon (confirmed) ends the run without scoring');
+      await act(page, 'dc-start'); await page.waitForSelector('#dq');
+      await page.evaluate(() => { const m = window.__cx.dcs, r = m.get('run'); m.put('run', Object.assign({}, r, { start: Date.now() - 94 * 60000 - 1000 })); });
+      await go(page, '#cases-boardroom', '#dc-score');
+      ok(/Time ran out/.test(await page.locator('main').textContent()), 'timed run: when the clock reaches zero the run is scored');
+      // pausing (optional) stops the clock and hides the case
+      await act(page, 'dc-list'); await page.waitForSelector('#dc-intro'); await act(page, 'dc-pause-opt'); await act(page, 'dc-start'); await page.waitForSelector('#dq');
+      await act(page, 'dc-pause'); ok(await page.locator('#dc-situation').count() === 0 && /Paused/.test(await page.locator('main').textContent()), 'timed run: pause hides the case');
+      await act(page, 'dc-resume'); await page.waitForSelector('#dq'); ok(true, 'timed run: resume');
+    }
+    await ctx.close();
+  }
+
   // ---- 3. idle-write check (study-kit's method): a database that returns keys sorted; no writes once idle
   {
     const STORE = {};
@@ -399,6 +527,8 @@ function ok(c, m) { if (c) pass++; else { fails.push(m); console.log('FAIL', m);
     if (D0) { await go(page, '#lesson-' + D0.lessons[0].id, '.opt'); const q = D0.questions[0]; await page.locator('[data-act="pick"][data-id="' + q.id + '"][data-j="' + q.answer + '"]').click(); }
     await go(page, '#run-cxn-1', '.wq');
     await page.locator('[data-act="cx-lvl"][data-y="0"][data-u="0"][data-v="2"]').click(); await page.locator('[data-act="cx-acq"][data-v="2"]').click();
+    if (DC.placed) { const c1 = DC.cases[0]; await go(page, '#case-cxb-1', '#dc-situation');
+      for (let k = 0; k < c1.steps.length; k++) { await page.locator('#dstep-' + (k + 1) + ' [data-act="dc-ppick"][data-j="' + c1.steps[k].answer + '"]').click(); if (k + 1 < c1.steps.length) await act(page, 'dc-pnext'); } }
     await page.waitForTimeout(5000);
     const n = await page.evaluate(() => Object.assign({}, window.__sets));
     await page.waitForTimeout(3000);
@@ -407,6 +537,8 @@ function ok(c, m) { if (c) pass++; else { fails.push(m); console.log('FAIL', m);
     ok(D0 || !n['data/users/u_loop/decks'], 'idle-write: no decks document while there are no decks');
     ok(JSON.stringify(n2) === JSON.stringify(n), 'idle-write: no further writes once idle (' + JSON.stringify(n) + ' then ' + JSON.stringify(n2) + ')');
     ok(!n['data/users/u_loop/craft'] && !n['data/users/u_loop/sims'], 'idle-write: empty Craft and Simulations documents are never written');
+    if (DC.placed) { const cd = await page.evaluate(() => window.__docs['data/users/u_loop/cases']); ok(cd && cd.cases['CXB-1'] && cd.cases['CXB-1'].right === DC.cases[0].steps.length, 'idle-write: the case practice result is saved to the account'); }
+    else ok(!n['data/users/u_loop/cases'], 'idle-write: no cases document while the cases are not placed');
     const d = await page.evaluate(() => window.__docs['data/users/u_loop/prefs']);
     ok(d && d.prefs && d.prefs.lane && d.prefs.lane.v === 'chief-executive-officer', 'idle-write: prefs hold the lane ' + JSON.stringify(d && d.prefs));
     ok(d && d.prefs && d.prefs.levels && d.prefs.levels.v.join() === 'vp,c-level', 'idle-write: prefs hold the level filter');

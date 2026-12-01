@@ -14,7 +14,9 @@ const OUT = require('./content/outside.js');
 
 // Id prefixes (approved Nov 30, Phase 1 outline): Craft packets CX-n, runs CXN-n, role-plays CXL-n. None of the local app
 // clones uses CX-, CXN- or CXL- as an id (Measured, Nov 30; CO- is used, so it is avoided).
-const PREFIX = { craft: 'CX', run: 'CXN', rp: 'CXL' };
+const PREFIX = { craft: 'CX', run: 'CXN', rp: 'CXL', case: 'CXB' };
+// Director cases (Phase 4b, approved Dec 1): cases CXB-n, steps CXB-n.k. No local app clone uses CXB- (Measured Dec 1, grep
+// of every clone under /home/claude).
 // Some prefixes the other study apps use for packets, runs, role-plays and mock items (their published-ids.json and
 // source, Measured Nov 25 and Nov 29; Dry Run uses many more for its own rooms). A Corner Office id may not start with one of these
 // followed by a dash and a digit.
@@ -37,7 +39,7 @@ for (const ln of L.lanes) {
   for (const t of [ln.name, ln.short, ln.blurb]) if (bareAcronym(t)) errors.push('lane ' + ln.id + ': bare colliding acronym in "' + t + '"');
 }
 if (laneIds.join() !== ORDER) errors.push('lanes are ' + ORDER + ' in that order (got ' + laneIds.join() + ')');
-if (L.lanes.filter(l => l.active).map(l => l.id).join() !== 'chief-executive-officer,chief-strategy-officer,chief-transformation-officer') errors.push('Phase 3b: the CEO, Chief Strategy Officer and Chief Transformation Officer lanes are open');
+if (L.lanes.filter(l => l.active).map(l => l.id).join() !== 'chief-executive-officer,chief-strategy-officer,chief-transformation-officer,boardroom') errors.push('Phase 4b: all four lanes are open');
 const levelIds = (L.levels || []).map(l => l.id);
 if (levelIds.join() !== 'director,vp,c-level') errors.push('levels are director, vp, c-level');
 const badLevels = v => !Array.isArray(v) || !v.length || v.some(x => levelIds.indexOf(x) === -1);
@@ -50,6 +52,7 @@ for (const lane in L.sections) {
     if (!s.title || !s.kind || !(s.phase >= 1)) errors.push('section ' + id + ': title, kind and phase required');
     if (s.kind === 'Deck' && !fs.existsSync(path.join(here, 'content', s.deck + '.js'))) errors.push('section ' + id + ': deck ' + s.deck + ' has no content file (leave DECKS_ON false in lanes.js until it exists)');
     if (s.kind === 'Simulation' && SIM_ROUTES.indexOf(s.route) === -1) errors.push('section ' + id + ': a simulation needs a known route');
+    if (s.kind === 'Director cases' && (id !== 'boardroom-director-cases' || s.route !== '#cases-boardroom')) errors.push('section ' + id + ': the director cases are boardroom-director-cases at #cases-boardroom');
     if (bareAcronym(s.title)) errors.push('section ' + id + ': bare colliding acronym');
   }
 }
@@ -157,6 +160,112 @@ const GAMES = [];   // sim ids, filled by the sim blocks below
 const lessonIdSet = new Set([].concat(...DECKS.map(d => d.lessons.map(l => l.id))));
 // Deck drafts are checked before the sims load, so a deck can be checked while a sim is unfinished.
 if (DECKCHECK.length) { const e = errors.filter(x => DECKCHECK.some(id => x.toLowerCase().indexOf(id) !== -1) || /bare colliding|unfilled|unknown (source|outside)/.test(x)); console.log(e.length ? e.join('\n') : 'deck check clean: ' + DECKCHECK.join(', ') + ' (' + DECKS.filter(d => DECKCHECK.indexOf(d.id) !== -1).map(d => d.id + ' ' + d.lessons.length + '/' + d.questions.length + '/' + d.cards.length + ' keys ' + d.keyPositions + ' longest ' + d.keyLongest).join(', ') + ')'); process.exit(e.length ? 1 : 0); }
+
+// ---- Director cases (Phase 4b; Phase 4 outline decision 3A, approved Dec 1). NACD-style multi-step cases about Larkfield
+// Industrial's board (format Read on NACD's "About NACD Directorship Certification" page, Dec 1: part 2 is 16 case studies
+// in 150 minutes, five groups of competency areas, no weights). Original content only. One file per group in
+// content/cases/<domain>.js: { domain, title, sources: { key: [title, url, Read|Relayed|Inferred] }, cases: [{ id, title,
+// level, situation, steps: [[stem, right, [wrong x3], why, [why not x3], [source keys], [lesson ids]]], links? }] }.
+// Files load and are checked as they appear; the section is placed (shown, ids claimed) only when all five exist.
+// Right answers are placed from a fixed cycle started at a different point in each file (every window of 3 to 8 steps
+// keys each letter within 20–30%, Measured by search, Dec 1). CASES_DIR points the build at a test fixture;
+// CASECHECK=role,... checks drafts and writes nothing.
+const CASES_DIR = process.env.CASES_DIR ? path.resolve(process.env.CASES_DIR) : path.join(here, 'content', 'cases');
+const CASECHECK = (process.env.CASECHECK || '').split(',').filter(Boolean);
+const CASES = (() => {
+  const GROUPS = [['role', 'The role of the board', 1], ['committees', 'The board\'s standing committees', 3], ['ceo', 'The board\'s duty to select the CEO', 5],
+    ['oversight', 'Traditional areas of oversight', 7], ['emerging', 'Emerging areas', 9]];
+  const CYCLE = [1, 3, 0, 2, 3, 1, 0, 2, 1, 3, 0, 2, 3, 1, 2, 0];
+  // NACD's pace: 16 cases in 150 minutes, so ten cases take 150 ÷ 16 × 10 minutes, rounded up.
+  const minutes = Math.ceil(150 / 16 * 10);
+  if (minutes !== 94) errors.push('director cases: the timed run should be 94 minutes (got ' + minutes + ')');
+  const deckStems = new Set([].concat(...DECKS.map(d => d.questions.map(q => q.stem.trim().toLowerCase()))));
+  const STYLE = /\b(rather than|instead of|in place of)\b|\bnot\b[^.;]*\bbut\b|\bless\b[^.;]*\band more\b/i;
+  const LEGAL_HOST = /^https?:\/\/([a-z0-9-]+\.)*(sec\.gov|nyse\.com|nasdaq\.com|ecfr\.gov|law\.cornell\.edu)\//i;
+  const DISCLAIMER = 'Study material, not legal advice.';
+  const tierOk = t => TIER.test(String(t).replace(/\s*Study material, not legal advice\.\s*$/, '').trim());
+  const files = GROUPS.filter(g => fs.existsSync(path.join(CASES_DIR, g[0] + '.js'))).map(g => g[0]);
+  const placed = files.length === GROUPS.length;
+  const stemsSeen = new Set(), csrc = {}, out = [];
+  GROUPS.forEach(([dom, gtitle, first], gi) => {
+    if (files.indexOf(dom) === -1) return;
+    const w = 'director cases ' + dom;
+    let f; try { f = require(path.join(CASES_DIR, dom + '.js')); } catch (e) { errors.push(w + ': cannot load ' + dom + '.js: ' + e.message); return; }
+    if (!f || f.domain !== dom) errors.push(w + ': domain must be \'' + dom + '\'');
+    if (!f || f.title !== gtitle) errors.push(w + ': title must be "' + gtitle + '"');
+    for (const k in ((f && f.sources) || {})) {
+      const sv = f.sources[k];
+      if (SRC[k] || csrc[k]) errors.push(w + ': source key ' + k + ' already exists');
+      if (!Array.isArray(sv) || sv.length !== 3 || !sv[0] || !/^https?:\/\//.test(sv[1]) || ['Read', 'Relayed', 'Inferred'].indexOf(sv[2]) === -1) errors.push(w + ': source ' + k + ' must be [title, url, Read|Relayed|Inferred]');
+      else if (bareAcronym(sv[0])) errors.push(w + ': bare colliding acronym in source ' + k);
+      csrc[k] = sv;
+    }
+    const cs = (f && f.cases) || [];
+    if (cs.length !== 2) errors.push(w + ': two cases per file (has ' + cs.length + ')');
+    const pos = [0, 0, 0, 0]; let n = 0, longest = 0;
+    cs.forEach((c, ci) => {
+      const cid = 'CXB-' + (first + ci), cw = 'case ' + (c && c.id || cid);
+      if (!c || c.id !== cid) { errors.push(w + ': case ' + (ci + 1) + ' must have id ' + cid + ' (got ' + (c && c.id) + ')'); if (!c) return; }
+      claim(cid, cw);
+      if (!c.title || typeof c.title !== 'string') errors.push(cw + ': a title');
+      if (levelIds.indexOf(c.level) === -1) errors.push(cw + ': level must be one of ' + levelIds.join(', '));
+      if (c.status !== undefined && c.status !== 'Draft') errors.push(cw + ': Draft until Kristen reviews');
+      const sw = words(c.situation);
+      if (sw < 80 || sw > 160) errors.push(cw + ': the situation should be 80–160 words (has ' + sw + ')');
+      const links = (c.links || []).map(k => OUT[k] ? OUT[k] : (errors.push(cw + ': unknown link ' + k + ' (use a key from content/outside.js)'), null)).filter(Boolean);
+      const steps = (c.steps || []);
+      if (steps.length < 3 || steps.length > 4) errors.push(cw + ': three or four steps (has ' + steps.length + ')');
+      const texts = [c.title, c.situation];
+      const outSteps = steps.map((st, si) => {
+        const sid = cid + '.' + (si + 1), qw = 'step ' + sid;
+        claim(sid, qw);
+        const [stem, right, wrong, why, whyNot, srcs, lessons] = st || [];
+        if (!Array.isArray(st) || st.length !== 7 || typeof right !== 'string' || !right || !Array.isArray(wrong) || wrong.length !== 3 || !Array.isArray(whyNot) || whyNot.length !== 3 || !why || words(stem) < 6 || !Array.isArray(srcs) || !Array.isArray(lessons)) {
+          errors.push(qw + ': [stem of 6+ words, right, [three wrong], why, [three why-nots], [source keys], [lesson ids]]'); return null; }
+        if (wrong.some(x => typeof x !== 'string' || !x) || whyNot.some(x => typeof x !== 'string' || !x)) { errors.push(qw + ': every wrong option and why-not is non-empty text'); return null; }
+        if (!tierOk(why)) errors.push(qw + ': the why needs a tier tag at the end: (Read, source), (Relayed, source) or (Inferred)');
+        for (const k of srcs) if (!csrc[k] && !SRC[k]) errors.push(qw + ': unknown source ' + k);
+        if (srcs.some(k => csrc[k] && LEGAL_HOST.test(csrc[k][1])) && why.indexOf(DISCLAIMER) === -1) errors.push(qw + ': cites a rule or regulator page, so the why says "' + DISCLAIMER + '"');
+        for (const id of lessons) if (!lessonIdSet.has(id)) errors.push(qw + ': unknown lesson ' + id);
+        const key = stem.trim().toLowerCase();
+        if (deckStems.has(key)) errors.push(qw + ': same stem as a deck question');
+        if (stemsSeen.has(key)) errors.push(qw + ': same stem as another case step'); stemsSeen.add(key);
+        const at = CYCLE[(3 * gi + n) % CYCLE.length]; n++;
+        const options = wrong.slice(); options.splice(at, 0, right); pos[at]++;
+        if (new Set(options.map(x => x.trim().toLowerCase())).size !== 4) errors.push(qw + ': two options print the same text');
+        const Ls = options.map(x => x.length), other = Math.max(...Ls.filter((x, j) => j !== at));
+        if (Ls[at] > 1.3 * other) errors.push(qw + ': the right answer is ' + (Ls[at] / other).toFixed(2) + ' times the longest wrong answer (limit 1.3)');
+        if (Ls.every((x, j) => j === at || x < Ls[at])) longest++;
+        const wn = {}; let k = 0; for (let j = 0; j < 4; j++) if (j !== at) wn[j] = whyNot[k++];
+        texts.push(stem, why, ...options, ...whyNot);
+        return { id: sid, stem, options, answer: at, why, whyNot: wn, sources: srcs.map(x => csrc[x] || SRC[x]).filter(Boolean), lessons: lessons.filter(x => lessonIdSet.has(x)) };
+      }).filter(Boolean);
+      // Text rules: no placeholders, no bare colliding acronyms, no contrast-by-negation phrasings, and "mergers and
+      // acquisitions" in full before any "M&A" in the case.
+      for (const t of texts) {
+        if (/\{\{|\{[A-Za-z0-9]+\}|NaN|undefined|Infinity/.test(t)) errors.push(cw + ': placeholder or bad value in: ' + String(t).slice(0, 70));
+        if (bareAcronym(t)) errors.push(cw + ': bare colliding acronym in: ' + String(t).slice(0, 70));
+        if (STYLE.test(t)) errors.push(cw + ': style: a "not X but Y", "rather than", "instead of", "in place of" or "less X and more Y" construction in: ' + String(t).slice(0, 70));
+      }
+      const all = texts.join('\n'), ma = all.search(/\bM&A\b/), full = all.search(/mergers and acquisitions/i);
+      if (ma !== -1 && (full === -1 || full > ma)) errors.push(cw + ': write "mergers and acquisitions" in full before the first "M&A"');
+      out.push({ id: cid, domain: dom, title: c.title, level: c.level, levels: [c.level], status: 'Draft', situation: c.situation, steps: outSteps, links });
+    });
+    const lo = Math.floor(0.2 * n), hi = Math.ceil(0.3 * n);
+    if (n && pos.some(x => x < lo || x > hi)) errors.push(w + ': keys should spread over A–D, each ' + lo + '–' + hi + ' (got ' + pos.join('/') + ')');
+    if (longest > Math.floor(0.3 * n)) errors.push(w + ': the right answer is the longest option in ' + longest + ' of ' + n + ' steps (limit ' + Math.floor(0.3 * n) + ')');
+    GROUPS[gi].stats = { steps: n, keys: pos.join('/'), longest };
+  });
+  out.sort((a, b) => +a.id.slice(4) - +b.id.slice(4));
+  return { id: 'director-cases', title: 'Director cases', status: 'Draft', placed, files, minutes, route: '#cases-boardroom', lane: 'boardroom', laneShort: 'Boardroom',
+    groups: GROUPS.map(g => ({ id: g[0], title: g[1], stats: g.stats || null })), cases: placed ? out : [], checked: out,
+    intro: 'Ten original multi-step cases about the board of Larkfield Industrial, a fictional US-listed industrial company. Two cases cover each of the five groups of competency areas NACD lists for its Directorship Certification exam. Each case gives a situation and three or four questions; later questions can add facts. Practice a case on its own with feedback after each answer, or take all ten in a timed run.',
+    pace: 'NACD\'s exam gives 150 minutes for 16 case studies. The timed run keeps that pace: ten cases in ' + minutes + ' minutes.',
+    scoring: 'No pass mark is set for this practice.',
+    sources: [['NACD, About NACD Directorship Certification', 'https://www.nacdonline.org/nacd-credentials/nacd-directorship-certification/program-details/', 'Read']] };
+})();
+if (CASES.placed) { claim(CASES.id, 'director cases'); if (CASES.cases.length !== 10) errors.push('director cases: ten cases (has ' + CASES.cases.length + ')'); }
+if (CASECHECK.length) { const e = errors.filter(x => /^(director cases|case CXB|step CXB)/.test(x)); console.log(e.length ? e.join('\n') : 'case check clean: ' + CASES.groups.filter(g => CASES.files.indexOf(g.id) !== -1 && CASECHECK.indexOf(g.id) !== -1).map(g => g.id + ' ' + g.stats.steps + ' steps, keys ' + g.stats.keys + ', longest ' + g.stats.longest).join('; ')); process.exit(e.length ? 1 : 0); }
 
 // ---- Numbers and the capital sim: JS against Python (math/check.js)
 const mc = require('./math/check.js').check(Array.from(used.values()));
@@ -345,14 +454,15 @@ for (const t of ptexts) {
   if (/\{\{|NaN|Infinity|undefined/.test(t)) errors.push('unfilled or bad number in a packet or role-play: ' + String(t).slice(0, 80));
   if (bareAcronym(t)) errors.push('bare colliding acronym in a packet or role-play: ' + String(t).slice(0, 80));
 }
-for (const id of [].concat(craft.ids, sims.ids, GAMES)) if (TAKEN.some(p => new RegExp('^' + p + '-\\d').test(id))) errors.push(id + ': starts with a prefix another app uses');
+for (const id of [].concat(craft.ids, sims.ids, GAMES, CASES.checked.map(c => c.id))) if (TAKEN.some(p => new RegExp('^' + p + '-\\d').test(id))) errors.push(id + ': starts with a prefix another app uses');
 
 // Published link ids: the build refuses to drop any.
 const PUB = path.join(here, 'published-ids.json');
 const pub = JSON.parse(fs.readFileSync(PUB, 'utf8'));
 const now = { lanes: laneIds, sections: sectionIds, craft: craft.ids, sims: sims.ids,
   lessons: [].concat(...DECKS.map(d => d.lessons.map(l => l.id))), questions: [].concat(...DECKS.map(d => d.questions.map(q => q.id))),
-  cards: [].concat(...DECKS.map(d => d.cards.map(c => c.id))), decks: DECKS.map(d => d.id), games: GAMES };
+  cards: [].concat(...DECKS.map(d => d.cards.map(c => c.id))), decks: DECKS.map(d => d.id), games: GAMES,
+  cases: CASES.cases.map(c => c.id), caseSteps: [].concat(...CASES.cases.map(c => c.steps.map(s => s.id))) };
 for (const k of Object.keys(pub)) if (k !== 'note' && !(k in now)) errors.push('published-ids.json has an unknown kind ' + k);
 for (const k of Object.keys(now)) for (const id of (pub[k] || [])) if (now[k].indexOf(id) === -1) errors.push('published ' + k + ' id ' + id + ' is missing; links depend on it');
 if (DECKCHECK.length) { const e = errors.filter(x => DECKCHECK.some(id => x.toLowerCase().indexOf(id) !== -1) || /bare colliding|unfilled|unknown (source|outside)|math cross-check/.test(x)); console.log(e.length ? e.join('\n') : 'deck check clean: ' + DECKCHECK.join(', ') + ' (' + DECKS.filter(d => DECKCHECK.indexOf(d.id) !== -1).map(d => d.id + ' ' + d.lessons.length + '/' + d.questions.length + '/' + d.cards.length + ' keys ' + d.keyPositions + ' longest ' + d.keyLongest).join(', ') + ')'); process.exit(e.length ? 1 : 0); }
@@ -366,7 +476,8 @@ if (process.argv.includes('--record')) {
 
 const read = f => fs.readFileSync(path.join(here, f), 'utf8');
 const kitVersion = read('vendor/study-kit/VERSION').split('\n')[0].trim();
-const bank = { levels: L.levels, lanes: L.lanes, sections: L.sections, planned: L.planned, exam: L.exam, craft: craft.packets, runs: sims.runs, roleplays: sims.roleplays, kitVersion, prefix: PREFIX, decks: DECKS, capital, transformation };
+const bank = { levels: L.levels, lanes: L.lanes, sections: L.sections, planned: L.planned, exam: L.exam, craft: craft.packets, runs: sims.runs, roleplays: sims.roleplays, kitVersion, prefix: PREFIX, decks: DECKS, capital, transformation,
+  cases: Object.assign({}, CASES, { checked: undefined }) };
 const LS = String.fromCharCode(0x2028), PS = String.fromCharCode(0x2029);
 const json = JSON.stringify(bank).replace(/<\//g, '<\\/').split(LS).join('\\u2028').split(PS).join('\\u2029');
 const tpl = read('index.src.html');
@@ -378,4 +489,4 @@ const out = tpl.replace('__SHELL_CSS__', () => read('vendor/study-kit/shell.css'
 fs.mkdirSync(path.join(here, 'build'), { recursive: true });
 fs.writeFileSync(path.join(here, 'build', 'index.html'), out);
 console.log('study-kit', kitVersion, '· lanes', laneIds.length, '(open: ' + L.lanes.filter(l => l.active).map(l => l.id).join(', ') + ') · sections', sectionIds.length,
-  '· decks', DECKS.map(d => d.id + ' ' + d.lessons.length + '/' + d.questions.length + '/' + d.cards.length + ' keys ' + d.keyPositions + ' longest ' + d.keyLongest).join(', ') || 'none', '· craft', craft.packets.length, '· runs', sims.runs.length, '· role-plays', sims.roleplays.length, '· capital CXN-1', capital.compared + ' plans compared, ' + capital.nOk + ' within the limit;', capital.ref.map(r => r.k + ' ' + r.plan.join('') + ' ' + (r.ok ? r.score.toFixed(1) : 'breaks y' + r.broke)).join(' '), '· transformation CXN-2', transformation.compared + ' plans compared (' + transformation.ms + ' ms), ' + transformation.nOk + ' within the caps, ' + transformation.rowsCompared + ' report figures;', transformation.ref.map(r => r.k + ' ' + r.plan.map(k => TX.PATHS[k]).join('-') + ' ' + (r.ok ? r.score.toFixed(1) : 'over y' + r.broke)).join(' '), '· values checked', mc.n, '· bytes', Buffer.byteLength(out));
+  '· decks', DECKS.map(d => d.id + ' ' + d.lessons.length + '/' + d.questions.length + '/' + d.cards.length + ' keys ' + d.keyPositions + ' longest ' + d.keyLongest).join(', ') || 'none', '· craft', craft.packets.length, '· runs', sims.runs.length, '· role-plays', sims.roleplays.length, '· director cases', CASES.placed ? CASES.cases.length + ' cases, ' + CASES.cases.reduce((a, c) => a + c.steps.length, 0) + ' steps, ' + CASES.minutes + ' min; ' + CASES.groups.map(g => g.id + ' keys ' + g.stats.keys + ' longest ' + g.stats.longest).join(', ') : 'not placed (files: ' + (CASES.files.join(', ') || 'none') + ')', '· capital CXN-1', capital.compared + ' plans compared, ' + capital.nOk + ' within the limit;', capital.ref.map(r => r.k + ' ' + r.plan.join('') + ' ' + (r.ok ? r.score.toFixed(1) : 'breaks y' + r.broke)).join(' '), '· transformation CXN-2', transformation.compared + ' plans compared (' + transformation.ms + ' ms), ' + transformation.nOk + ' within the caps, ' + transformation.rowsCompared + ' report figures;', transformation.ref.map(r => r.k + ' ' + r.plan.map(k => TX.PATHS[k]).join('-') + ' ' + (r.ok ? r.score.toFixed(1) : 'over y' + r.broke)).join(' '), '· values checked', mc.n, '· bytes', Buffer.byteLength(out));
