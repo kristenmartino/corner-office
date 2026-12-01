@@ -69,6 +69,13 @@ table.t th { font-weight: 600; color: var(--muted); font-size: 13px; }
 .meter { height: 10px; border-radius: 999px; background: var(--sunk); overflow: hidden; }
 .meter > span { display: block; height: 100%; background: var(--marker); }
 .meter.over > span { background: var(--warn); }
+/* Transformation value tracking sim (CXN-2) */
+.txlist { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+.txcase { display: grid; gap: 2px; font-size: 14px; padding: 8px 0; border-bottom: 1px solid var(--rule); }
+.txcase:last-child { border-bottom: 0; }
+.txcase b { font-size: 15px; }
+table.t.tx td, table.t.tx th { padding: 5px 6px; }
+.txoff { color: var(--muted); font-size: 14px; }
 </style>
 </head>
 <body>
@@ -76,14 +83,15 @@ table.t th { font-weight: 600; color: var(--muted); font-size: 13px; }
 <script>const BANK = __BANK__;</script>
 <script>__STUDY_KIT__</script>
 <script>__CX_ENGINE__</script>
+<script>__TX_ENGINE__</script>
 <script>
 (function () {
   'use strict';
-  const K = window.StudyKit, CE = window.CX, app = document.getElementById('app');
+  const K = window.StudyKit, CE = window.CX, TE = window.TX, app = document.getElementById('app');
   const APP = 'corner-office';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' }[c]));
   const X = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
-  const LANES = BANK.lanes, SECTIONS = BANK.sections, PLANNED = BANK.planned, DECKS = BANK.decks, CXB = BANK.capital, CXD = CXB.data;
+  const LANES = BANK.lanes, SECTIONS = BANK.sections, PLANNED = BANK.planned, DECKS = BANK.decks, CXB = BANK.capital, CXD = CXB.data, TXB = BANK.transformation, TXD = TXB.data;
   const laneById = id => LANES.find(l => l.id === id);
   const deckById = id => DECKS.find(d => d.id === id);
   const QS = {}, LESSONS = {}, CARDS = {};
@@ -92,7 +100,7 @@ table.t th { font-weight: 600; color: var(--muted); font-size: 13px; }
   let SCREEN = 'home', VIEW = {}, SAMPLE = null;
 
   // ---- stores (study-kit's save helper): prefs, deck progress, the capital allocation sim. One document each under data/users/<uid>/.
-  const status = () => { for (const [id, st] of [['prefs-saved', prefs], ['deck-saved', decks], ['cx-saved', cx]]) { const el = document.getElementById(id); if (el && st) el.textContent = st.statusText(); } };
+  const status = () => { for (const [id, st] of [['prefs-saved', prefs], ['deck-saved', decks], ['cx-saved', cx], ['tx-saved', tx]]) { const el = document.getElementById(id); if (el && st) el.textContent = st.statusText(); } };
   const keep = ok => x => { const o = {}; if (!x || typeof x !== 'object') return o; for (const k in x) if (ok(k) && x[k] && typeof x[k] === 'object' && typeof x[k].ts === 'number') o[k] = JSON.parse(JSON.stringify(x[k])); return o; };
   const prefs = K.save.createStore({ localKey: APP + ':prefs:v1', doc: 'prefs', field: 'prefs', normalize: keep(k => k === 'lane' || k === 'levels'),
     onRemote() { if (SCREEN === 'home' || SCREEN === 'lane') host.keepScroll(); }, onStatus: () => status() });
@@ -101,7 +109,10 @@ table.t th { font-weight: 600; color: var(--muted); font-size: 13px; }
   // The capital sim: the plan being built ('draft': thirteen digits), the last submitted plan and the best score.
   const cx = K.save.createStore({ localKey: APP + ':cx:v1', doc: 'cx', field: 'cx', normalize: keep(k => /^(draft|last|best)$/.test(k)),
     onRemote() { if (SCREEN === 'cx' || SCREEN === 'lane') host.keepScroll(); }, onStatus: () => status() });
-  prefs.loadLocal(); decks.loadLocal(); cx.loadLocal();
+  // The transformation sim: the plan being built ('draft': six path digits), the last submitted plan and the best score.
+  const tx = K.save.createStore({ localKey: APP + ':tx:v1', doc: 'tx', field: 'tx', normalize: keep(k => /^(draft|last|best)$/.test(k)),
+    onRemote() { if (SCREEN === 'tx' || SCREEN === 'lane') host.keepScroll(); }, onStatus: () => status() });
+  prefs.loadLocal(); decks.loadLocal(); cx.loadLocal(); tx.loadLocal();
 
   // ---- theme (this device only)
   const THEME_KEY = APP + ':theme';
@@ -338,7 +349,74 @@ table.t th { font-weight: 600; color: var(--muted); font-size: 13px; }
       '<article class="card prose" style="display:grid;gap:10px"><h2 class="ttl" style="font-size:18px">What the numbers say</h2>' + CXB.lesson.map(t => '<p>' + esc(t) + '</p>').join('') + readNext(CXB) + '</article>' +
       '<div class="row"><button class="btn btn-primary" data-act="cx-again">Try another plan</button><a class="btn" href="#lane-' + esc(simBack('#run-cxn-1')) + '">Back to the lane</a></div>' + foot() + '</main>';
   }
-  const SIMS = { '#run-cxn-1': { B: CXB, meta: () => cxMeta() } };
+
+  // ---- Transformation value tracking (CXN-2, app-side engine math/transformation.js; Phase 3b, approved Nov 30)
+  // A plan is six path digits, one per initiative: 0 S, 1 CC, 2 CR, 3 CS, 4 RR, 5 RC, 6 RS (TX.PATHS). The page edits it
+  // through the two decision rows: first (stop, continue, rescope) and second (continue or keep, rescope or restore, stop).
+  const TX_RV = 1, txCur = v => v && v.rv === TX_RV ? v : undefined, ALLCC = new Array(TE.K).fill(1);
+  const okTx = p => Array.isArray(p) && p.length === TE.K && p.every(x => x === Math.floor(x) && x >= 0 && x < 7);
+  const txDraft = () => { const d = txCur(tx.get('draft')); return d && okTx(d.plan) ? d.plan.slice() : ALLCC.slice(); };
+  const txSave = plan => tx.put('draft', { ts: Date.now(), rv: TX_RV, plan });
+  const n2 = x => (x < 0 ? '−' : '') + Math.abs(x).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const m2 = x => (x < 0 ? '−' : '') + '$' + Math.abs(x).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + 'M';
+  const pc = x => Math.round(x * 1000) / 10 + '%';
+  const FIRST = ['Stop', 'Continue', 'Rescope'], SECOND = [['Continue', 'Rescope', 'Stop'], ['Keep rescoped', 'Restore', 'Stop']];
+  const PATH_TEXT = { S: 'stop at quarter 2', CC: 'continue, continue', CR: 'continue, then rescope', CS: 'continue, then stop at quarter 4', RR: 'rescope, keep rescoped', RC: 'rescope, then restore', RS: 'rescope, then stop at quarter 4' };
+  const pathText = k => PATH_TEXT[TE.PATHS[k]];
+  const txMeta = () => { const b = txCur(tx.get('best')); return '8 quarters · 6 initiatives, two checkpoints' + (b ? ' · best ' + b.score.toFixed(1) : ''); };
+  const overText = r => 'This plan spends ' + m1(r.broke === 1 ? r.y1 : r.y2) + ' one-off in year ' + r.broke + ', over the cap of ' + m0(TXD.limits[r.broke - 1]) + '.';
+  // A report table: quarters 1..upTo as columns; planned, booked, realized and one-off as rows (run rates in $M a year).
+  const txTable = (i, path, upTo) => { const R = TE.rows(TXD, i, path, upTo), x = TXD.initiatives[i];
+    return '<div class="scroll"><table class="t tx" id="tx-r' + upTo + '-' + x.id + '"><thead><tr><th>$M</th>' + R.map(r => '<th>Q' + r.q + '</th>').join('') + '</tr></thead><tbody>' +
+      [['Planned', 'planned'], ['Booked', 'booked'], ['Realized', 'realized'], ['One-off', 'cost']].map(([l, f]) => '<tr data-row="' + f + '"><td>' + l + '</td>' + R.map(r => '<td>' + n2(r[f]) + '</td>').join('') + '</tr>').join('') +
+      '</tbody></table></div>'; };
+  const meterRow = (y, spent) => { const lim = TXD.limits[y], over = spent > lim + 1e-9;
+    return '<div class="wq" id="tx-y' + (y + 1) + '"><div class="hd"><b>Year ' + (y + 1) + ' one-off</b><span class="amt tx-spent">' + m1(spent) + '</span></div>' +
+      '<div class="meter' + (over ? ' over' : '') + '" role="img" aria-label="Year ' + (y + 1) + ' one-off ' + m1(spent) + ' of a cap of ' + m0(lim) + '"><span style="width:' + Math.min(100, 100 * spent / lim).toFixed(1) + '%"></span></div>' +
+      '<span class="k tx-check">' + (over ? 'Over the cap of ' + m0(lim) : 'Within the cap of ' + m0(lim)) + '</span></div>'; };
+  function renderTx() {
+    const last = txCur(tx.get('last'));
+    if (VIEW.debrief && last && okTx(last.plan)) return renderTxDebrief(last);
+    const p = txDraft(), r = TE.play(TXD, p), I = TXD.initiatives;
+    const running = I.map((x, i) => i).filter(i => TE.firstOf(p[i]) !== 0);
+    app.innerHTML = host.header(TXB.title, 'lane', simBack('#run-cxn-2'), 'Back to the lane', 'Draft') + '<main class="wrap" style="display:grid;gap:12px">' + briefCard(TXB) +
+      '<section aria-labelledby="txc-h" class="card" style="display:grid;gap:4px"><div class="section-h"><h2 id="txc-h">Business cases</h2><span class="hint">Planned value, $M a year</span></div>' +
+      I.map(x => '<div class="txcase"><b>' + esc(x.name) + ' · ' + m0(x.plan) + ' a year</b><span>Ramp by quarter: ' + x.ramp.map(pc).join(', ') + '</span><span>One-off by quarter: ' + x.cost.map(m0).join(', ') + '</span></div>').join('') + '</section>' +
+      '<section aria-labelledby="tx2-h" style="display:grid;gap:8px"><div class="section-h"><h2 id="tx2-h">Quarter 2 report</h2><span class="hint">Run rates at quarter end</span></div><div class="txlist">' +
+      I.map((x, i) => '<div class="wq" id="tx-q2-' + x.id + '"><div class="hd"><b>' + esc(x.name) + '</b></div>' + txTable(i, 1, 2) +
+        '<div class="lvls3" role="group" aria-label="' + esc(x.name) + ', after quarter 2">' + FIRST.map((t, v) => [t, v]).sort((a, b) => [1, 2, 0].indexOf(a[1]) - [1, 2, 0].indexOf(b[1])).map(([t, v]) =>
+          '<button class="tog" data-act="tx-a" data-i="' + i + '" data-v="' + v + '" aria-pressed="' + (TE.firstOf(p[i]) === v) + '">' + t + '</button>').join('') + '</div></div>').join('') + '</div></section>' +
+      '<section aria-labelledby="tx4-h" style="display:grid;gap:8px"><div class="section-h"><h2 id="tx4-h">Quarter 4 report</h2><span class="hint">Initiatives still running</span></div>' +
+      (running.length < I.length ? '<p class="txoff" id="tx-stopped">Stopped at quarter 2: ' + esc(I.filter((x, i) => running.indexOf(i) === -1).map(x => x.name).join(', ')) + '.</p>' : '') +
+      (running.length ? '<div class="txlist">' + running.map(i => { const x = I[i], a = TE.firstOf(p[i]);
+        return '<div class="wq" id="tx-q4-' + x.id + '"><div class="hd"><b>' + esc(x.name) + '</b><span class="k">' + (a === 1 ? 'Continued' : 'Rescoped') + '</span></div>' + txTable(i, a === 1 ? 1 : 4, 4) +
+          '<div class="lvls3" role="group" aria-label="' + esc(x.name) + ', after quarter 4">' + SECOND[a - 1].map((t, v) => '<button class="tog" data-act="tx-b" data-i="' + i + '" data-v="' + v + '" aria-pressed="' + (TE.secondOf(p[i]) === v) + '">' + t + '</button>').join('') + '</div></div>'; }).join('') + '</div>'
+        : '<p class="txoff">Every initiative stopped at quarter 2.</p>') + '</section>' +
+      '<section aria-labelledby="txl-h" class="card" style="display:grid;gap:8px"><div class="section-h"><h2 id="txl-h">One-off spending</h2><span class="hint">Live, against each year\'s cap</span></div>' +
+      '<div class="cxyears">' + meterRow(0, r.y1) + meterRow(1, r.y2) + '</div>' +
+      '<div class="row"><button class="btn btn-primary" data-act="tx-submit">Submit this plan</button>' + (last ? '<button class="btn" data-act="tx-debrief">Last plan\'s debrief</button>' : '') + '<button class="btn btn-quiet" data-act="tx-reset">Start over</button></div>' +
+      '<p class="note" id="tx-saved">' + esc(tx.statusText()) + '</p></section>' + foot() + '</main>';
+  }
+  const TX_NAMES = { best: 'Best plan', booked: 'Best-looking on booked value', pricingFull: 'Best keeping pricing discipline at full scope', noRescope: 'Best that never rescopes', keepShared: 'Best keeping shared services running', late: 'Best plan, shared services stopped at quarter 4', all: 'Continue everything', none: 'Stop everything at quarter 2' };
+  const txPlanText = p => TXD.initiatives.map((x, i) => x.name + ': ' + pathText(p[i])).join('; ');
+  function renderTxDebrief(last) {
+    const plan = last.plan, r = TE.play(TXD, plan), sc = TE.score(r, TXB.v0, TXB.vb), best = txCur(tx.get('best')), B = TE.play(TXD, TXB.ref[0].plan);
+    const rows = [['You', r, sc]].concat(TXB.ref.map(x => [TX_NAMES[x.k], x, x.score])).sort((a, b) => (b[1].ok - a[1].ok) || (b[1].ok ? b[2] - a[2] : b[1].value - a[1].value));
+    app.innerHTML = host.header('Debrief · ' + TXB.title, 'lane', simBack('#run-cxn-2'), 'Back to the lane', r.ok ? sc.toFixed(1) : 'No score') + '<main class="wrap" style="display:grid;gap:12px">' +
+      '<section class="card" style="display:grid;gap:10px"><div class="row">' + draftChip(TXB) + '</div>' + statRow('tx-score', [['Your score', r.ok ? sc.toFixed(1) : 'No score'], ['Value', m2(r.value)], ['Realized run rate, quarter 8', m2(r.realized)], ['Your best so far', best ? best.score.toFixed(1) : '—']]) +
+      statRow('tx-spend', [['Booked run rate, quarter 8', m2(r.booked)], ['Leakage', m2(r.booked - r.realized)], ['One-off, year 1', m1(r.y1)], ['One-off, year 2', m1(r.y2)]]) +
+      '<p class="note" id="tx-verdict">' + (!r.ok ? 'This plan gets no score. ' + esc(overText(r)) : sc >= 100 - 1e-9 ? 'You found the best plan.' : 'The best plan is worth ' + m2(TXB.vb - r.value) + ' more. Stopping everything at quarter 2 is worth ' + m2(TXB.v0) + '.') + '</p></section>' +
+      '<section aria-labelledby="txi-h"><div class="section-h"><h2 id="txi-h">By initiative</h2><span class="hint">You against the best plan</span></div><div class="card scroll" style="padding:4px 8px"><table class="t" id="tx-inits"><thead><tr><th>Initiative</th><th>Your path</th><th>Best path</th><th>Your realized, Q8</th><th>Best realized, Q8</th></tr></thead><tbody>' +
+      TXD.initiatives.map((x, i) => '<tr><td>' + esc(x.name) + '</td><td>' + TE.PATHS[plan[i]] + '</td><td>' + TE.PATHS[B.plan[i]] + '</td><td>' + m2(r.per[i].realized) + '</td><td>' + m2(B.per[i].realized) + '</td></tr>').join('') +
+      '</tbody></table><p class="note" style="margin:6px 0">Paths: first letter after quarter 2, second after quarter 4. C continue, R rescope or keep rescoped, S stop; RC restores.</p></div></section>' +
+      '<section class="card scroll" style="padding:4px 8px"><table class="t" id="tx-compare"><thead><tr><th>Plan</th><th>Value</th><th>Booked view</th><th>Score</th></tr></thead><tbody>' +
+      rows.map(x => '<tr' + (x[0] === 'You' ? ' style="font-weight:700"' : '') + '><td>' + esc(x[0]) + '</td><td>' + m2(x[1].value) + '</td><td>' + m2(x[1].bookedValue) + '</td><td>' + (x[1].ok ? x[2].toFixed(1) : 'Over year ' + x[1].broke + ' cap') + '</td></tr>').join('') + '</tbody></table>' +
+      '<p class="note" style="margin:6px 0">Booked view: the value if every booked dollar were realized.</p>' +
+      '<ul class="src" style="margin:8px 0">' + TXB.ref.map(x => '<li><b>' + esc(TX_NAMES[x.k]) + ':</b> ' + esc(txPlanText(x.plan)) + '</li>').join('') + '</ul></section>' +
+      '<article class="card prose" style="display:grid;gap:10px"><h2 class="ttl" style="font-size:18px">What the numbers say</h2>' + TXB.lesson.map(t => '<p>' + esc(t) + '</p>').join('') + readNext(TXB) + '</article>' +
+      '<div class="row"><button class="btn btn-primary" data-act="tx-again">Try another plan</button><a class="btn" href="#lane-' + esc(simBack('#run-cxn-2')) + '">Back to the lane</a></div>' + foot() + '</main>';
+  }
+  const SIMS = { '#run-cxn-1': { B: CXB, meta: () => cxMeta() }, '#run-cxn-2': { B: TXB, meta: () => txMeta() } };
 
   function foot() {
     const t = theme();
@@ -346,7 +424,7 @@ table.t th { font-weight: 600; color: var(--muted); font-size: 13px; }
       '<p>Engines: study-kit ' + esc(BANK.kitVersion) + '. Claude grading and role-plays work when this page is open in Claude; everything else works without it.</p></footer>';
   }
 
-  const SCREENS = Object.assign({ home: renderHome, lane: renderLane, deck: renderDeck, lesson: renderLesson, practice: renderPractice, cards: renderCards, cx: renderCx }, craft.screens, sims.screens);
+  const SCREENS = Object.assign({ home: renderHome, lane: renderLane, deck: renderDeck, lesson: renderLesson, practice: renderPractice, cards: renderCards, cx: renderCx, tx: renderTx }, craft.screens, sims.screens);
   const ACT = Object.assign({
     home() { history.replaceState(null, '', location.pathname + location.search); host.go('home', {}); },
     lane(t) { const l = laneById(t.dataset.id); if (!l || !l.active) return; prefs.put('lane', { ts: Date.now(), v: l.id }); history.replaceState(null, '', '#lane-' + l.id); host.go('lane', { id: l.id }); },
@@ -371,7 +449,14 @@ table.t th { font-weight: 600; color: var(--muted); font-size: 13px; }
       if (r.ok && (!b || sc > b.score)) cx.put('best', { ts: Date.now(), rv: CX_RV, score: sc }); host.go('cx', { debrief: true }); },
     'cx-reset'() { host.confirm('Start over?', 'Every unit goes back to none, all leftover cash to paying down debt, and no acquisition.', 'Start over', () => { cxSave(NONE13.slice()); host.go('cx', {}); }); },
     'cx-debrief'() { host.go('cx', { debrief: true }); },
-    'cx-again'() { host.go('cx', {}); }
+    'cx-again'() { host.go('cx', {}); },
+    'tx-a'(t) { const p = txDraft(), i = +t.dataset.i, v = +t.dataset.v; if (!(i >= 0 && i < TE.K && v >= 0 && v <= 2)) return; p[i] = TE.pathOf(v, v === 0 ? 0 : TE.firstOf(p[i]) === v ? TE.secondOf(p[i]) : 0); txSave(p); host.keepScroll(); },
+    'tx-b'(t) { const p = txDraft(), i = +t.dataset.i, v = +t.dataset.v, a = TE.firstOf(p[i]); if (!(i >= 0 && i < TE.K && v >= 0 && v <= 2) || a === 0) return; p[i] = TE.pathOf(a, v); txSave(p); host.keepScroll(); },
+    'tx-submit'() { const p = txDraft(), r = TE.play(TXD, p), sc = TE.score(r, TXB.v0, TXB.vb), b = txCur(tx.get('best')); tx.put('last', { ts: Date.now(), rv: TX_RV, plan: p });
+      if (r.ok && (!b || sc > b.score)) tx.put('best', { ts: Date.now(), rv: TX_RV, score: sc }); host.go('tx', { debrief: true }); },
+    'tx-reset'() { host.confirm('Start over?', 'Every initiative goes back to continue at both checkpoints.', 'Start over', () => { txSave(ALLCC.slice()); host.go('tx', {}); }); },
+    'tx-debrief'() { host.go('tx', { debrief: true }); },
+    'tx-again'() { host.go('tx', {}); }
   }, craft.actions, sims.actions);
   function render() { (SCREENS[SCREEN] || renderHome)(); }
 
@@ -384,6 +469,7 @@ table.t th { font-weight: 600; color: var(--muted); font-size: 13px; }
     if ((m = /^#practice-([a-z0-9-]+)$/.exec(h || '')) && deckById(m[1])) { const d = deckById(m[1]); host.go('practice', { deck: d.id, ids: practiceSet(d), i: 0, picks: {} }); return true; }
     if ((m = /^#lesson-([a-z][a-z0-9]*-\d+)$/.exec(h || '')) && LESSONS[m[1]]) { host.go('lesson', { id: m[1] }); return true; }
     if (h === '#run-cxn-1') { host.go('cx', {}); return true; }
+    if (h === '#run-cxn-2') { host.go('tx', {}); return true; }
     return craft.route(h) || sims.route(h);
   }
   document.addEventListener('click', e => { const t = e.target.closest('[data-act]'); if (!t || t.disabled) return; const fn = ACT[t.dataset.act]; if (fn) fn(t, e); });
@@ -402,10 +488,10 @@ table.t th { font-weight: 600; color: var(--muted); font-size: 13px; }
     try { const fn = await C.use('sample'); if (typeof fn === 'function') { SAMPLE = fn; if (SCREEN !== 'home' && SCREEN !== 'lane') host.keepScroll(); } } catch (e) { /* not granted */ }
     try {
       const db = await C.use('db'), user = await C.use('user'), uid = user && await user.id();
-      if (db && uid) { prefs.attach(db, uid); decks.attach(db, uid); cx.attach(db, uid); craft.attach(db, uid); sims.attach(db, uid); if (SCREEN === 'home' || SCREEN === 'lane') host.keepScroll(); }
+      if (db && uid) { prefs.attach(db, uid); decks.attach(db, uid); cx.attach(db, uid); tx.attach(db, uid); craft.attach(db, uid); sims.attach(db, uid); if (SCREEN === 'home' || SCREEN === 'lane') host.keepScroll(); }
     } catch (e) { /* saved on this device only */ }
   })();
-  window.__cx = { craft, sims, prefs, decks, cx, host };
+  window.__cx = { craft, sims, prefs, decks, cx, tx, host };
 })();
 </script>
 </body>

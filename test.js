@@ -13,7 +13,7 @@ const fs = require('fs');
 const path = require('path');
 const { chromium } = (() => { try { return require('playwright'); } catch (e) { return require('/opt/npm-tools/node_modules/playwright'); } })();
 const { overflow, shell, WIDTHS, SCHEMES } = require('./vendor/study-kit/widths.js');
-const CE = require('./math/capital.js');
+const CE = require('./math/capital.js'), TE = require('./math/transformation.js');
 
 const SCRATCH = process.env.SCRATCH || require('os').tmpdir();
 // claude.ai serves the artifact body inside its own document; shell() reproduces that wrapper.
@@ -24,7 +24,9 @@ fs.writeFileSync(file, shell(body));
 const URL = 'file://' + file;
 const BANK = JSON.parse(/const BANK = (.*?);<\/script>/s.exec(html)[1]);
 const CXB = BANK.capital, CXD = CXB.data, REF = k => CXB.ref.find(x => x.k === k);
-const OUTLINE = { fnd1: [5, 12, 10], stp1: [5, 12, 10], dir1: [4, 10, 8], cpa1: [5, 12, 10], xtm1: [5, 12, 10], cbd1: [5, 12, 10], pnl1: [4, 10, 8], ivc1: [4, 10, 8], cmk1: [4, 10, 8], scn1: [4, 10, 8], pcd1: [5, 12, 10], exe1: [4, 10, 8], cso1: [4, 10, 8] };
+const TXB = BANK.transformation, TXD = TXB.data, TREF = k => TXB.ref.find(x => x.k === k);
+const n2 = x => (x < 0 ? '−' : '') + Math.abs(x).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const OUTLINE = { fnd1: [5, 12, 10], stp1: [5, 12, 10], dir1: [4, 10, 8], cpa1: [5, 12, 10], xtm1: [5, 12, 10], cbd1: [5, 12, 10], pnl1: [4, 10, 8], ivc1: [4, 10, 8], cmk1: [4, 10, 8], scn1: [4, 10, 8], pcd1: [5, 12, 10], exe1: [4, 10, 8], cso1: [4, 10, 8], tfo1: [5, 12, 10], vcp1: [4, 10, 8], ctf1: [4, 10, 8], trn1: [5, 12, 10], xto1: [4, 10, 8] };
 const m1 = x => (x < 0 ? '−' : '') + '$' + Math.abs(x).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + 'M';
 const BARE = t => /\b(CDO|CRO|CPO|CCO|CSO|CTO)\b/.test(String(t).replace(/\((CDO|CRO|CPO|CCO|CSO|CTO)\)/g, ''));
 const NO_NATIVE = () => { for (const k of ['alert', 'confirm', 'prompt']) window[k] = () => { throw new Error('native ' + k + ' called'); }; };
@@ -72,6 +74,26 @@ function ok(c, m) { if (c) pass++; else { fails.push(m); console.log('FAIL', m);
     return (await page.locator('#cx-score .v').first().textContent()).trim();
   };
 
+  // CXN-2: sets a plan (six path digits) through the two decision rows; reads it back; plays and submits it.
+  const setTx = async (page, plan) => {
+    for (let i = 0; i < plan.length; i++) { const a = TE.firstOf(plan[i]);
+      await page.locator('[data-act="tx-a"][data-i="' + i + '"][data-v="' + a + '"]').click();
+      if (a) await page.locator('[data-act="tx-b"][data-i="' + i + '"][data-v="' + TE.secondOf(plan[i]) + '"]').click(); }
+  };
+  const pressedTx = page => page.evaluate(n => { const out = [];
+    for (let i = 0; i < n; i++) { const a = +(document.querySelector('[data-act="tx-a"][data-i="' + i + '"][aria-pressed="true"]') || {}).dataset.v;
+      const b = a ? +(document.querySelector('[data-act="tx-b"][data-i="' + i + '"][aria-pressed="true"]') || {}).dataset.v : 0;
+      out.push(a === 0 ? 0 : a === 1 ? 1 + b : 4 + b); } return out.join(''); }, TE.K);
+  const playTx = async (page, plan, opts) => {
+    await go(page, '', '.lanebtn'); await go(page, '#run-cxn-2', '#tx2-h');
+    await setTx(page, plan);
+    if (opts && opts.reload) { await page.reload(); await page.waitForSelector('#tx2-h');
+      ok(await pressedTx(page) === plan.join(''), 'transformation: a reload keeps every choice'); }
+    await act(page, 'tx-submit');
+    await page.waitForSelector('#tx-score');
+    return (await page.locator('#tx-score .v').first().textContent()).trim();
+  };
+
   // ---- 1. every screen, every width, both themes (system scheme and the forced opposite theme)
   const lessonIds = [].concat(...BANK.decks.map(d => d.lessons.map(l => l.id)));
   for (const w of WIDTHS) for (const scheme of SCHEMES) {
@@ -95,11 +117,15 @@ function ok(c, m) { if (c) pass++; else { fails.push(m); console.log('FAIL', m);
     await playPlan(page, REF('best').plan); await fit(page, tag + ' capital debrief');
     await playPlan(page, REF('growAll').plan); await fit(page, tag + ' capital debrief, a plan that breaks the limit');
     await go(page, '#run-cxn-1', '.wq'); await fit(page, tag + ' capital plan over the limit');
+    await go(page, '#lane-chief-transformation-officer', '.secrow'); await fit(page, tag + ' Chief Transformation Officer lane');
+    await go(page, '#run-cxn-2', '#tx2-h'); await fit(page, tag + ' transformation plan');
+    await playTx(page, TREF('best').plan); await fit(page, tag + ' transformation debrief');
+    await playTx(page, TREF('all').plan); await fit(page, tag + ' transformation debrief, a plan over a cap');
     await go(page, '', '.lanebtn');
     await act(page, 'theme', scheme === 'dark' ? 'light' : 'dark');
     ok(await page.evaluate(() => document.documentElement.getAttribute('data-theme')) === (scheme === 'dark' ? 'light' : 'dark'), tag + ' theme switch sets data-theme');
     await fit(page, tag + ' home, forced other theme');
-    for (const h of ['#lane-chief-executive-officer', '#lane-chief-strategy-officer', '#run-cxn-1'].concat(BANK.decks.map(d => '#deck-' + d.id), lessonIds.slice(0, 2).map(id => '#lesson-' + id))) { await go(page, h); await fit(page, tag + ' forced other theme ' + h); }
+    for (const h of ['#lane-chief-executive-officer', '#lane-chief-strategy-officer', '#lane-chief-transformation-officer', '#run-cxn-1', '#run-cxn-2'].concat(BANK.decks.map(d => '#deck-' + d.id), lessonIds.slice(0, 2).map(id => '#lesson-' + id))) { await go(page, h); await fit(page, tag + ' forced other theme ' + h); }
     await go(page, '#run-cxn-1', '[data-act="cx-debrief"]'); await act(page, 'cx-debrief'); await page.waitForSelector('#cx-score'); await fit(page, tag + ' capital debrief, forced other theme');
     await ctx.close();
   }
@@ -111,13 +137,13 @@ function ok(c, m) { if (c) pass++; else { fails.push(m); console.log('FAIL', m);
     ok(/Corner Office/.test(await page.locator('.brand').textContent()), 'brand reads Corner Office');
     const lanes = await page.locator('.lanebtn').evaluateAll(b => b.map(x => ({ id: x.dataset.id, off: x.disabled, t: x.textContent })));
     ok(lanes.map(l => l.id).join() === 'chief-executive-officer,chief-strategy-officer,chief-transformation-officer,boardroom', 'lane order ' + lanes.map(l => l.id).join());
-    ok(lanes.filter(l => !l.off).map(l => l.id).join() === 'chief-executive-officer,chief-strategy-officer', 'Phase 1: the CEO and Chief Strategy Officer lanes are open');
-    ok(lanes.filter(l => l.off).length === 2 && lanes.filter(l => l.off).every(l => /Later$/.test(l.t)), 'Chief Transformation Officer and Boardroom show Later');
+    ok(lanes.filter(l => !l.off).map(l => l.id).join() === 'chief-executive-officer,chief-strategy-officer,chief-transformation-officer', 'Phase 3b: the CEO, Chief Strategy Officer and Chief Transformation Officer lanes are open');
+    ok(lanes.filter(l => l.off).length === 1 && lanes.filter(l => l.off).every(l => /Later$/.test(l.t)), 'Boardroom shows Later');
     const names = ['CEO, President and General Manager', 'Chief Strategy Officer', 'Chief Transformation Officer', 'Boardroom'];
     ok(names.every((n, i) => lanes[i].t.indexOf(n) === 0), 'lane names use full titles');
     const text = await page.locator('main').textContent();
     ok(!/\b(CDO|CRO|CPO|CCO|CSO|CTO)\b/.test(text.replace(/\((CDO|CRO|CPO|CCO|CSO|CTO)\)/g, '')), 'no bare colliding acronyms on the home screen');
-    await page.locator('.lanebtn[data-id="chief-transformation-officer"]').click({ force: true }); await page.waitForTimeout(100);
+    await page.locator('.lanebtn[data-id="boardroom"]').click({ force: true }); await page.waitForTimeout(100);
     ok(await page.locator('.lanebtn').count() === 4, 'a Later lane does not open');
     await page.goto(URL + '#lane-boardroom'); await page.waitForSelector('.lanebtn');
     ok(await page.locator('.planrow').count() === 0, 'route to a Later lane falls back to the lane picker');
@@ -167,6 +193,10 @@ function ok(c, m) { if (c) pass++; else { fails.push(m); console.log('FAIL', m);
     ok((await page.locator('.secrow[id]').evaluateAll(r => r.map(x => x.id))).join() === secIds('chief-strategy-officer'), 'Chief Strategy Officer sections and ids: ' + (secIds('chief-strategy-officer') || 'none until the deck is placed'));
     ok(BANK.decks.length === 0 || secIds('chief-strategy-officer') === ['strategy-process','markets','scenarios','portfolio','execution','chair'].map(x => 'chief-strategy-officer-' + x).join(), 'with the decks placed, the Chief Strategy Officer lane holds stp1 and the five Phase 3a decks in order');
     ok(!BARE(await page.locator('main').textContent()), 'no bare colliding acronyms on the Chief Strategy Officer lane');
+    await go(page, '#lane-chief-transformation-officer', '.secrow');
+    ok((await page.locator('.secrow[id]').evaluateAll(r => r.map(x => x.id))).join() === secIds('chief-transformation-officer'), 'Chief Transformation Officer sections and ids: ' + secIds('chief-transformation-officer'));
+    ok(secIds('chief-transformation-officer') === ['office','value','value-sim','cost','turnaround','chair'].map(x => 'chief-transformation-officer-' + x).join(), 'the Chief Transformation Officer lane holds the five Phase 3b decks and CXN-2 in order');
+    ok(!BARE(await page.locator('main').textContent()), 'no bare colliding acronyms on the Chief Transformation Officer lane');
     ok(BANK.kitVersion === 'v0.2.3', 'study-kit pinned to v0.2.3');
     ok(BANK.prefix.craft === 'CX' && BANK.prefix.run === 'CXN' && BANK.prefix.rp === 'CXL', 'id prefixes CX, CXN, CXL');
     await page.goto(URL + '#sims'); await page.waitForTimeout(150);
@@ -271,6 +301,70 @@ function ok(c, m) { if (c) pass++; else { fails.push(m); console.log('FAIL', m);
     await page.reload(); await page.waitForSelector('#cx-score, .wq');
     await go(page, '#run-cxn-1', '[data-act="cx-debrief"]');
     ok(await page.evaluate(() => (window.__cx.cx.get('last') || {}).plan.join('')) === REF('peanut').plan.join(''), 'capital: the last plan survives a reload');
+    await ctx.close();
+  }
+
+  // ---- 2d. the transformation sim (CXN-2): reports equal the engine; the quarter-4 report hides stopped initiatives and
+  // follows each first decision; reference plans through the page equal the engine; a plan over a cap gets no score and
+  // says why; reload; start over; best so far; the lane and the route
+  {
+    const { ctx, page } = await newPage();
+    const I = TXD.initiatives, ix = id => I.findIndex(x => x.id === id), P = k => TE.PATHS.indexOf(k);
+    ok(TXB.compared === TE.COUNT && TE.COUNT === 117649 && TXB.n === TE.COUNT, 'transformation: the build compared every plan (' + TXB.compared + ')');
+    const B0 = TE.play(TXD, TREF('best').plan);
+    ok(Math.abs(B0.value - TXB.vb) < 1e-9 && TREF('best').score === 100, 'transformation: the bank\'s best plan is the engine\'s best');
+    ok(TXB.ref.every(x => { const r = TE.play(TXD, x.plan); return r.ok === x.ok && Math.abs(r.value - x.value) < 1e-9; }), 'transformation: every reference plan replays in the engine');
+    await go(page, '#lane-chief-transformation-officer', '.secrow');
+    ok(await page.locator('a.itemrow[href="#run-cxn-2"]').count() === 1 && await page.locator('#chief-transformation-officer-value-sim').count() === 1, 'transformation: the Chief Transformation Officer lane lists the sim in its section');
+    await page.locator('a.itemrow[href="#run-cxn-2"]').click(); await page.waitForSelector('#tx2-h');
+    ok(/#run-cxn-2$/.test(page.url()), 'transformation: the lane link opens #run-cxn-2');
+    const brief = await page.locator('main').textContent();
+    ok(TXB.briefing.every(p => brief.indexOf(p) !== -1) && !BARE(brief), 'transformation: briefing shown, no bare acronym');
+    ok(await page.locator('.txcase').count() === 6, 'transformation: six business cases');
+    ok((await page.locator('#tx-r2-procurement td:first-child').allTextContents()).join('|') === 'Planned|Booked|Realized|One-off' && await page.locator('table.tx tr').evaluateAll(r => r.every(x => !/leak/i.test(x.textContent))), 'transformation: the reports show planned, booked and realized, and no leakage line');
+    // the quarter-2 report equals the engine for every initiative and field
+    let good = 0;
+    for (let i = 0; i < I.length; i++) { const R = TE.rows(TXD, i, 1, 2);
+      for (const f of ['planned', 'booked', 'realized', 'cost']) { const cells = await page.locator('#tx-r2-' + I[i].id + ' tr[data-row="' + f + '"] td').allTextContents();
+        if (cells.slice(1).join('|') === R.map(r => n2(r[f])).join('|')) good++; } }
+    ok(good === 24, 'transformation: every quarter-2 report figure equals the engine (' + good + ' of 24 rows)');
+    // the starting plan continues everything: over both caps, live
+    ok((await page.locator('#tx-y1 .tx-spent').textContent()) === m1(TE.play(TXD, new Array(6).fill(1)).y1) && await page.locator('#tx-y1 .meter.over').count() === 1 && /Over the cap/.test(await page.locator('#tx-y2 .tx-check').textContent()), 'transformation: live one-off totals show continuing everything over both caps');
+    // stopping hides the initiative from the quarter-4 report; rescoping switches its report and its second choices
+    await page.locator('[data-act="tx-a"][data-i="' + ix('shared') + '"][data-v="0"]').click();
+    ok(await page.locator('#tx-q4-shared').count() === 0 && /Shared services/.test(await page.locator('#tx-stopped').textContent()) && await page.locator('#tx-q4-procurement').count() === 1, 'transformation: the quarter-4 report hides a stopped initiative');
+    ok(await page.locator('#tx-q2-shared').count() === 1, 'transformation: the quarter-2 report still shows it');
+    await page.locator('[data-act="tx-a"][data-i="' + ix('pricing') + '"][data-v="2"]').click();
+    const rr = TE.rows(TXD, ix('pricing'), P('RR'), 4);
+    ok((await page.locator('#tx-r4-pricing tr[data-row="realized"] td').allTextContents()).slice(1).join('|') === rr.map(r => n2(r.realized)).join('|'), 'transformation: the quarter-4 report follows the rescope');
+    ok((await page.locator('#tx-q4-pricing [data-act="tx-b"]').allTextContents()).join('|') === 'Keep rescoped|Restore|Stop', 'transformation: a rescoped initiative offers keep, restore or stop');
+    ok((await page.locator('#tx-q4-procurement [data-act="tx-b"]').allTextContents()).join('|') === 'Continue|Rescope|Stop', 'transformation: a continued initiative offers continue, rescope or stop');
+    const now = TE.play(TXD, [1, 1, 4, 1, 0, 1]);
+    ok((await page.locator('#tx-y1 .tx-spent').textContent()) === m1(now.y1) && /Within the cap/.test(await page.locator('#tx-y1 .tx-check').textContent()), 'transformation: live year-1 total follows the decisions (' + now.y1 + ')');
+    // start over
+    await act(page, 'tx-reset'); await page.waitForSelector('.cfm'); await page.locator('[data-cfm="ok"]').click(); await page.waitForSelector('#tx2-h');
+    ok((await page.evaluate(() => (window.__cx.tx.get('draft') || {}).plan || [])).join('') === '111111', 'transformation: start over continues everything');
+    // the reference plans, played through the page
+    for (const k of ['booked', 'noRescope', 'keepShared', 'best']) {
+      const s = await playTx(page, TREF(k).plan, k === 'booked' ? { reload: true } : null), r = TE.play(TXD, TREF(k).plan), want = TE.score(r, TXB.v0, TXB.vb).toFixed(1);
+      ok(s === want && want === TREF(k).score.toFixed(1), 'transformation: the ' + k + ' plan scores ' + s + ' through the page (engine ' + want + ')');
+    }
+    ok(/You found the best plan/.test(await page.locator('#tx-verdict').textContent()) && (await page.locator('#tx-score .v').nth(1).textContent()) === '$' + n2(B0.value) + 'M', 'transformation: the best plan scores 100.0 and its value equals the engine');
+    ok(await page.locator('#tx-inits tbody tr').count() === 6 && await page.locator('#tx-compare tbody tr').count() === TXB.ref.length + 1, 'transformation: the debrief lists every initiative and every reference plan');
+    const dTxt = await page.locator('main').textContent();
+    ok(TXB.lesson.every(p => dTxt.indexOf(p) !== -1) && !BARE(dTxt) && /Leakage/.test(dTxt), 'transformation: the debrief shows every lesson paragraph and the leakage, no bare acronym');
+    // plans over a cap: no score, and the debrief says which year and by how much
+    for (const k of ['all', 'late']) {
+      const s = await playTx(page, TREF(k).plan), r = TE.play(TXD, TREF(k).plan);
+      ok(s === 'No score' && !r.ok, 'transformation: the ' + k + ' plan goes over a cap and gets no score');
+      const v = await page.locator('#tx-verdict').textContent();
+      ok(v.indexOf('spends ' + m1(r.broke === 1 ? r.y1 : r.y2) + ' one-off in year ' + r.broke + ', over the cap of $' + TXD.limits[r.broke - 1] + 'M') !== -1, 'transformation: the ' + k + ' debrief says why: ' + v);
+    }
+    ok((await page.locator('#tx-score .v').nth(3).textContent()).trim() === '100.0', 'transformation: a plan over a cap leaves best so far alone');
+    await act(page, 'tx-again'); await playTx(page, TREF('noRescope').plan);
+    ok((await page.locator('#tx-score .v').nth(3).textContent()).trim() === '100.0', 'transformation: best so far keeps the higher score');
+    await page.reload(); await page.waitForSelector('#tx-score, #tx2-h');
+    ok(await page.evaluate(() => (window.__cx.tx.get('last') || {}).plan.join('')) === TREF('noRescope').plan.join(''), 'transformation: the last plan survives a reload');
     await ctx.close();
   }
 

@@ -36,6 +36,13 @@ General management study app: the CEO, President and General Manager chair, with
 - Links added to `content/outside.js`: Run Rate gm1-1, gm1-3; Due Diligence sst1-1, sst1-4; Bench Strength mar1-1, mar1-3; Going Concern `#deck-micro`.
 - Blind check record: `docs/blind-check-phase3a.md`.
 
+## Content (Phase 3b, Draft): the Chief Transformation Officer lane and CXN-2
+- Same approved outline (`claude/corner-office-phase3-proposal.md`). The lane opens.
+- Decks: `content/tfo1.js` the transformation office; `vcp1.js` value capture and benefit tracking; `ctf1.js` cost transformation (not legal advice on notice laws); `trn1.js` turnarounds (not legal advice on restructuring); `xto1.js` the Chief Transformation Officer chair. Sections `chief-transformation-officer-office`, `-value`, `-cost`, `-turnaround`, `-chair`. Numbers: `math/num/tfo1`, `vcp1`, `ctf1`, `trn1`, each with a Python twin.
+- The transformation value sim CXN-2 (`#run-cxn-2`, section `chief-transformation-officer-value-sim`): Larkfield's two-year program, six initiatives, quarterly reports of planned, booked and realized value (vcp1-2's definitions); after quarters 2 and 4 each initiative is continued, rescoped, restored or stopped (7 paths, 117,649 plans; 21,080 within the yearly one-off caps of $55M and $35M). Value = 5 × realized run rate at quarter 8 − one-off cost. Data `data/transformation.json`, engine `math/transformation.js` (global `TX`, closed form by initiative), twin `math/transformation.py` (quarter by quarter, exact fractions); `math/check.js` compares every plan and 1,344 report figures on every build. Score against stopping everything at quarter 2. Saved in `tx`.
+- Links added to `content/outside.js`: Bench Strength chm1-2, chm1-3, chm1-5, ogd1-3, ogd1-5, mar1-4; North Star dtp1-2, dtp1-5; Throughput cpo1-3.
+- Blind check record: `docs/blind-check-phase3b.md`.
+
 ## Build and test
 ```sh
 node build.js        # build/index.html
