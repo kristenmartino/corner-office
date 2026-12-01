@@ -43,6 +43,15 @@ General management study app: the CEO, President and General Manager chair, with
 - Links added to `content/outside.js`: Bench Strength chm1-2, chm1-3, chm1-5, ogd1-3, ogd1-5, mar1-4; North Star dtp1-2, dtp1-5; Throughput cpo1-3.
 - Blind check record: `docs/blind-check-phase3b.md`.
 
+## Content (Phase 4a, Draft): Craft packets and role-plays
+- Outline: `claude/corner-office-phase4-proposal.md` (approved Dec 1: 4a packets and role-plays, 4b ten NACD-style director cases, 4c the capstone sim after its own outline). Each item sits in its own chair's lane, in sections `<lane>-cases` and `<lane>-role-plays`.
+- Craft packets (`content/craft/cx-N.js`, `craft-src/cx-N-*.md`): CX-1 first 90 days as CEO and CX-6 an investor-day narrative (CEO lane; CX-6 not legal advice); CX-2 a three-year strategy for the board and CX-3 an acquisition recommendation (Chief Strategy Officer lane; CX-3 not legal advice); CX-4 a turnaround plan (not legal advice) and CX-5 a transformation case for the board (Chief Transformation Officer lane). Routes `#packet-cx-1`.
+- Role-plays (`content/roleplay/cxl-N.js`): CXL-1 a board chair who wants faster results, CXL-2 an activist investor, CXL-4 an executive team member who must be replaced (CEO lane); CXL-3 a business-unit head resisting a portfolio exit (Chief Strategy Officer lane); CXL-5 a lender during the turnaround (Chief Transformation Officer lane). Routes `#rp-cxl-1`.
+- Larkfield has an independent board chair, separate from the CEO (CBD1-05 asks about a company whose CEO chairs the board).
+- Numbers: per-item files `math/num/<group>.js` with Python twins (groups cx1..cx6, cl1..cl5), merged by `math/numbers.js` and `math/numbers.py`.
+- Validated by study-kit's `loadCraft` and `validateSims` (wiring ported from Bench Strength).
+- Blind check record: `docs/blind-check-phase4a.md`.
+
 ## Build and test
 ```sh
 node build.js        # build/index.html

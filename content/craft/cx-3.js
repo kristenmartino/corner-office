@@ -1,0 +1,18 @@
+// Craft packet CX-3 (study-kit loadCraft), Phase 4a, Phase 4 outline approved by Kristen Dec 1, 2026. Chief Strategy
+// Officer lane. Markdown source craft-src/cx-3-acquisition-recommendation.md; numbers from math/num/cx3.js. Larkfield
+// Industrial, Brightwater Controls, Harrow Lane Partners and their people are fictional. Deal mechanics and valuation stay in
+// Going Concern. Study material, not legal advice. Draft until Kristen reviews.
+'use strict';
+const FACTS = 'Every figure used traces to the packet or the lessons, or is labelled an assumption';
+module.exports = { id: 'CX-3', file: 'cx-3-acquisition-recommendation.md', status: 'Draft', lane: 'chief-strategy-officer', section: 'cases', levels: ['director', 'vp', 'c-level'],
+  kind: 'Board case', title: 'An acquisition recommendation: the strategic case, the walk-away price and the integration plan', role: 'Chief Strategy Officer',
+  stages: [
+    { id: 'CX-3.1', level: 'director', title: 'The strategic case: build, partner or buy', parts: [1], model: ['Stage 1', 'Strategic case'], lessons: ['pcd1-2', 'cpa1-4'],
+      checklist: ['Names the capability: controls sold with every heat pump, on Larkfield\'s own roadmap', 'Weighs building ({{cx3.buildYears}} years, {{cx3.buildCost|$m}}, {{cx3.buildEng}} engineers against {{cx3.haveEng}}) and the license ({{cx3.royaltyYr|$m}} a year, shared with two competitors)', 'Sizes the deal at {{cx3.sizeWalk|%0}} of Larkfield\'s market value: a cash, operational bolt-on', 'Names Larkfield\'s lack of any software integration as the main risk to the case', FACTS] },
+    { id: 'CX-3.2', level: 'vp', title: 'The walk-away price and the owner\'s price', parts: [2], model: ['Stage 2', 'Walk-away price', 'Debt limit'], lessons: ['cpa1-4', 'cpa1-5', 'pcd1-2'],
+      checklist: ['Removes the {{cx3.ownPv|$m}} plant consolidation, already in the standalone value', 'Counts cross-selling at half ({{cx3.crossCounted|$m}}) under the board\'s policy and deducts the {{cx3.integ|$m}} integration cost', 'Gives a walk-away of {{cx3.walk|$m}}, {{cx3.walkGap|$m}} below the draft\'s {{cx3.draftWalk|$m}}', 'Shows the owner\'s {{cx3.ask|$m}} costs Larkfield {{cx3.lossAtAsk|$m}}: a {{cx3.premAskPct|%0}} premium against {{cx3.netSyn|$m}} of net synergies', 'Tests the debt limit: {{cx3.levWalk|x1}} at the walk-away, {{cx3.levAsk|x1}} at the asking price, against {{cx3.levLimit|x1}}; the most the limit allows is {{cx3.levMaxPrice|$m}}', 'Fixes the walk-away before bidding and says Larkfield walks above it', FACTS] },
+    { id: 'CX-3.3', level: 'vp', title: 'The integration plan at the decision level', parts: [3], model: ['Stage 3'], lessons: ['pcd1-5', 'pcd1-2'],
+      checklist: ['Gives each synergy an owner inside an operating budget', 'Sets a year-1 target of half the cost synergies\' run rate, {{cx3.y1Run|$m}}', 'Keeps Brightwater\'s engineering team whole and combines procurement, finance and sales offices', 'Puts the {{cx3.retain|$m}} retention pool for {{cx3.keyEng}} key engineers in place before announcement', 'Names Day 1 must-haves, including supply to Brightwater\'s other customers', 'Plans within counsel\'s limits for the {{cx3.hsrDays}}-day waiting period, with a version for a delay, and guards the base business', FACTS] },
+    { id: 'CX-3.4', level: 'c-level', title: 'Memo to the board', parts: [4], model: ['Stage 4'], lessons: ['cpa1-4', 'pcd1-5'],
+      checklist: ['Gives the strategic case against building and licensing', 'Gives the corrected walk-away and what the draft got wrong', 'Says what the owner\'s price would cost and that it breaks the debt limit', 'Asks the board to approve bidding up to the walk-away and no higher', 'Fits in four sentences', FACTS] }
+  ] };
