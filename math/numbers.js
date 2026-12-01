@@ -3,8 +3,12 @@
 // Phase 1 decks carry no computed numbers yet, so compute() returns no groups. Add a group per deck (e.g. pom: {...})
 // here and the same values in numbers.py, written separately.
 'use strict';
+// Phase 4c: each Craft packet or role-play keeps its numbers in its own file, math/num/<group>.js, exporting
+// compute() → an object of values. The Python twin reads math/num/<group>.py, written separately (as North Star).
 function compute() {
-  return {};
+  const fs = require('fs'), path = require('path'), dir = path.join(__dirname, 'num'), out = {};
+  if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir).filter(x => /\.js$/.test(x)).sort()) out[f.replace(/\.js$/, '')] = require(path.join(dir, f)).compute();
+  return out;
 }
 function flat(o, pre, out) {
   out = out || {};

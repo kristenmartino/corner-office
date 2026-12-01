@@ -27,7 +27,14 @@ module.exports = {
   sections: {
     'chief-executive-officer': [
       { id: 'first-90-days', title: 'The first 90 days as CEO', kind: 'Deck', deck: 'fnd1', phase: 1 },
-      { id: 'capital-sim', title: 'Capital allocation', kind: 'Simulation', route: '#run-cxn-1', phase: 1 }
+      { id: 'capital-sim', title: 'Capital allocation', kind: 'Simulation', route: '#run-cxn-1', phase: 1 },
+      // Phase 2 outline approved Nov 30 (claude/corner-office-phase2-proposal.md).
+      { id: 'direction', title: 'Setting direction', kind: 'Deck', deck: 'dir1', phase: 2 },
+      { id: 'capital', title: 'Capital allocation as CEO', kind: 'Deck', deck: 'cpa1', phase: 2 },
+      { id: 'executive-team', title: 'Building and running the executive team', kind: 'Deck', deck: 'xtm1', phase: 2 },
+      { id: 'board', title: 'The CEO and the board', kind: 'Deck', deck: 'cbd1', phase: 2 },
+      { id: 'pnl', title: 'Running a P&L as a general manager', kind: 'Deck', deck: 'pnl1', phase: 2 },
+      { id: 'investors', title: 'Investors, stakeholders and crises', kind: 'Deck', deck: 'ivc1', phase: 2 }
     ],
     'chief-strategy-officer': [
       { id: 'strategy-process', title: 'The strategy process', kind: 'Deck', deck: 'stp1', phase: 1 }
@@ -36,9 +43,6 @@ module.exports = {
   // Planned topics shown on a lane screen until they are built. Text only: no link ids. From the plan's lanes and phases
   // (Read, claude/general-management-app-plan.md).
   planned: {
-    'chief-executive-officer': [
-      { title: 'Setting direction, capital allocation, the executive team, the board, running a P&L, investors and crises', kind: 'Decks', phase: 2 }
-    ],
     'chief-strategy-officer': [
       { title: 'Market analysis, scenarios and options, portfolio and corporate development, strategy execution', kind: 'Decks', phase: 3 }
     ],
