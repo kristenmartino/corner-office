@@ -1,0 +1,17 @@
+{
+  "company": "Larkfield Industrial",
+  "years": 3,
+  "units": [
+    { "id": "growth", "name": "Growth unit", "ebitda": 40, "cost": [0, 20, 80], "change": [-4, 4, 20] },
+    { "id": "core", "name": "Core unit", "ebitda": 100, "cost": [0, 30, 100], "change": [-10, 2, 6] },
+    { "id": "legacy", "name": "Legacy unit", "ebitda": 60, "cost": [0, 25, 80], "change": [-8, -5, -2] }
+  ],
+  "levels": ["None", "Maintain", "Grow"],
+  "debt": 400,
+  "rate": 0.08,
+  "tax": 0.25,
+  "limit": 3,
+  "multiple": 7,
+  "buybackValue": 1.1,
+  "acquisition": { "price": 250, "ebitda": 40, "integration": 10 }
+}

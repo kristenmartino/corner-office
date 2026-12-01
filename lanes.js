@@ -15,26 +15,31 @@ module.exports = {
   lanes: [
     { id: 'chief-executive-officer', name: 'CEO, President and General Manager', short: 'CEO', active: true, leveled: true, color: '--s-coral',
       blurb: 'The first 90 days, setting direction, capital allocation, the executive team, the board, running a P&L, investors and crises.' },
-    { id: 'chief-strategy-officer', name: 'Chief Strategy Officer', short: 'Chief Strategy Officer', active: false, leveled: true, color: '--s-aqua',
+    { id: 'chief-strategy-officer', name: 'Chief Strategy Officer', short: 'Chief Strategy Officer', active: true, leveled: true, color: '--s-aqua',
       blurb: 'The strategy process and annual planning, market analysis, scenarios and options, portfolio and corporate development, execution.' },
     { id: 'chief-transformation-officer', name: 'Chief Transformation Officer', short: 'Chief Transformation Officer', active: false, leveled: true, color: '--s-lime',
       blurb: 'The transformation office, value capture and tracking, cost transformation, turnarounds, change at scale.' },
     { id: 'boardroom', name: 'Boardroom', short: 'Boardroom', active: false, leveled: true, color: '--s-lilac',
       blurb: 'The capstone: eight quarters as CEO across every function, with cross-functional cases and role-plays.' }
   ],
-  // Built sections, by lane. Section ids are link ids (lane-section) and never change once published. None yet (Phase 0):
-  // section ids are claimed when a phase's outline is approved, so no id is published before its content is agreed.
-  sections: {},
+  // Built sections, by lane. Section ids are link ids (lane-section) and never change once published. Phase 1 outline
+  // approved Nov 30 (claude/corner-office-phase1-proposal.md).
+  sections: {
+    'chief-executive-officer': [
+      { id: 'first-90-days', title: 'The first 90 days as CEO', kind: 'Deck', deck: 'fnd1', phase: 1 },
+      { id: 'capital-sim', title: 'Capital allocation', kind: 'Simulation', route: '#run-cxn-1', phase: 1 }
+    ],
+    'chief-strategy-officer': [
+      { id: 'strategy-process', title: 'The strategy process', kind: 'Deck', deck: 'stp1', phase: 1 }
+    ]
+  },
   // Planned topics shown on a lane screen until they are built. Text only: no link ids. From the plan's lanes and phases
-  // (Read, claude/general-management-app-plan.md). Phase 1 is the approved taster; its outline comes next.
+  // (Read, claude/general-management-app-plan.md).
   planned: {
     'chief-executive-officer': [
-      { title: 'The first 90 days as CEO', kind: 'Deck', phase: 1 },
-      { title: 'Capital allocation', kind: 'Simulation', phase: 1 },
       { title: 'Setting direction, capital allocation, the executive team, the board, running a P&L, investors and crises', kind: 'Decks', phase: 2 }
     ],
     'chief-strategy-officer': [
-      { title: 'The strategy process', kind: 'Deck', phase: 1 },
       { title: 'Market analysis, scenarios and options, portfolio and corporate development, strategy execution', kind: 'Decks', phase: 3 }
     ],
     'chief-transformation-officer': [
