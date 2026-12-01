@@ -68,7 +68,9 @@ const FL = NUM.flat(NUM.compute()), used = new Map();
 const fill = (s, w) => { try { String(s).replace(/\{\{([a-z0-9.]+)(?:\|([^}]+))?\}\}/gi, (m, k, f) => { used.set(k + '|' + (f || '0'), [k, f || '0']); if (!f && typeof FL[k] === 'number' && !Number.isInteger(FL[k])) errors.push(w + ': {{' + k + '}} is ' + FL[k] + ' but has no format, so it prints rounded to a whole number'); return ''; }); return NUM.fill(s, FL); } catch (e) { errors.push(w + ': ' + e.message); return s; } };
 const BLOOM = ['Remember', 'Understand', 'Apply', 'Analyze', 'Evaluate', 'Create'];
 // Phase 1 outline approved Nov 30 (claude/corner-office-phase1-proposal.md): fnd1 5 lessons / 12 questions / 10 cards; stp1 the same.
-const OUTLINE = { fnd1: { counts: [3, 3, 2, 2, 2], cards: 10 }, stp1: { counts: [3, 3, 2, 2, 2], cards: 10 } };
+const F5 = { counts: [3, 3, 2, 2, 2], cards: 10 }, F4 = { counts: [3, 3, 2, 2], cards: 8 };
+// Phase 2 outline approved Nov 30 (claude/corner-office-phase2-proposal.md): dir1, pnl1, ivc1 four lessons; cpa1, xtm1, cbd1 five.
+const OUTLINE = { fnd1: F5, stp1: F5, dir1: F4, cpa1: F5, xtm1: F5, cbd1: F5, pnl1: F4, ivc1: F4 };
 const TIER = /\([^()]*\b(Read|Relayed|Inferred|Computed)\b[^()]*\)\s*$/;
 const words = s => String(s || '').trim().split(/\s+/).filter(Boolean).length;
 const outLink = k => { if (!OUT[k]) { errors.push('unknown outside link ' + k); return null; } return OUT[k]; };

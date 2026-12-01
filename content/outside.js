@@ -29,6 +29,20 @@ module.exports = {
   'rr-ar1-1': ['Run Rate: From the board target to bookings (ar1-1)', RR + '#lesson-ar1-1'],
   'rr-ar1-5': ['Run Rate: Sign-off with finance, and what the board sees (ar1-5)', RR + '#lesson-ar1-5'],
   // Going Concern decks (ids Read in its published-ids.json at bfb56d7, Nov 30; route #deck-<id>).
+  // Phase 2 additions (ids Read Nov 30 at the same commits: Bench Strength 76c1ee9, Blast Radius ac9e11a, Due Diligence f72be1f,
+  // Throughput bb7e826; Going Concern deck ids in its published-ids.json at bfb56d7).
+  'bs-bcc1-1': ['Bench Strength: The compensation committee: charter, independence, advisers (bcc1-1)', BS + '#lesson-bcc1-1'],
+  'bs-bcc1-2': ['Bench Strength: Executive pay design at the decision level (bcc1-2)', BS + '#lesson-bcc1-2'],
+  'bs-bcc1-3': ['Bench Strength: Say on pay, disclosure and proxy advisers (bcc1-3)', BS + '#lesson-bcc1-3'],
+  'bs-ogd1-4': ['Bench Strength: Decision rights: RACI and its alternatives, RAPID and DARE (ogd1-4)', BS + '#lesson-ogd1-4'],
+  'br-bd-4': ['Blast Radius: Briefing the board on an outage or incident (bd-4)', BR + '#lesson-bd-4'],
+  'br-bd-5': ['Blast Radius: Budget defense (bd-5)', BR + '#lesson-bd-5'],
+  'br-bd-6': ['Blast Radius: Hard board questions (bd-6)', BR + '#lesson-bd-6'],
+  'dd-crc1-2': ['Due Diligence: The board risk committee, and how sectors differ (crc1-2)', DD + '#lesson-crc1-2'],
+  'dd-orr1-2': ['Due Diligence: Business continuity and crisis management at the decision level (orr1-2)', DD + '#lesson-orr1-2'],
+  'dd-orr1-5': ['Due Diligence: Who owns what during a disruption (orr1-5)', DD + '#lesson-orr1-5'],
+  'tp-coo1-3': ['Throughput: Reading the monthly review: volume and cost variances (coo1-3)', TP + '#lesson-coo1-3'],
+  'gc-ma': ['Going Concern: Management accounting deck (budgeting and variances)', GC + '#deck-ma'],
   'gc-strategy': ['Going Concern: Strategy deck', GC + '#deck-strategy'],
   'gc-deals': ['Going Concern: Deals deck (valuation and M&A)', GC + '#deck-deals']
 };

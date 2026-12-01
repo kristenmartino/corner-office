@@ -22,6 +22,13 @@ General management study app: the CEO, President and General Manager chair, with
 - The capital allocation sim CXN-1 (`#run-cxn-1`, section `chief-executive-officer-capital-sim`): fictional Larkfield Industrial, three units (growth, core, legacy) set none/maintain/grow each year for three years, leftover cash to buybacks or debt paydown, an optional borrowed acquisition in year 1, 2 or 3; net debt at most 3 × that year's EBITDA; value = 7 × exit EBITDA − net debt + 1.10 × buybacks. Data `data/capital.json`, engine `math/capital.js` (global `CX`, plan by plan, `levText` for leverage figures), twin `math/capital.py` (a tree of year-end states, exact fractions); `math/check.js` compares all 629,856 plans (226,449 within the limit) on every build. Score 100 × (value − value of doing nothing) ÷ (best − that). Saved in `cx`.
 - Blind check record: `docs/blind-check-phase1.md`.
 
+## Content (Phase 2, Draft): the CEO lane complete
+- Outline: `claude/corner-office-phase2-proposal.md` (approved Nov 30: six decks, one pull request).
+- Decks: `content/dir1.js` setting direction; `cpa1.js` capital allocation as CEO; `xtm1.js` building and running the executive team; `cbd1.js` the CEO and the board; `pnl1.js` running a P&L as a general manager; `ivc1.js` investors, stakeholders and crises. Sections `chief-executive-officer-direction`, `-capital`, `-executive-team`, `-board`, `-pnl`, `-investors`.
+- Numbers: `math/num/cpa1` and `math/num/pnl1` with Python twins, merged by `math/numbers.js` and `math/numbers.py`. Each lesson's worked example uses its own invented figures; cpa1-5 starts from the capital sim's.
+- Links added to `content/outside.js`: Bench Strength bcc1-1..3, ogd1-4; Blast Radius bd-4..6; Due Diligence crc1-2, orr1-2, orr1-5; Throughput coo1-3; Going Concern `#deck-ma` (management accounting; mergers stay on `#deck-deals`).
+- Blind check record: `docs/blind-check-phase2.md`.
+
 ## Build and test
 ```sh
 node build.js        # build/index.html
