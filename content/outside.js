@@ -44,6 +44,15 @@ module.exports = {
   'tp-coo1-3': ['Throughput: Reading the monthly review: volume and cost variances (coo1-3)', TP + '#lesson-coo1-3'],
   'gc-ma': ['Going Concern: Management accounting deck (budgeting and variances)', GC + '#deck-ma'],
   'gc-strategy': ['Going Concern: Strategy deck', GC + '#deck-strategy'],
-  'gc-deals': ['Going Concern: Deals deck (valuation and M&A)', GC + '#deck-deals']
+  'gc-deals': ['Going Concern: Deals deck (valuation and M&A)', GC + '#deck-deals'],
+  // Phase 3a additions (ids Read Nov 30: Run Rate 9130d4e, Due Diligence f72be1f, Bench Strength 76c1ee9; Going Concern
+  // deck id in its published-ids.json, local clone).
+  'gc-micro': ['Going Concern: Microeconomics deck', GC + '#deck-micro'],
+  'rr-gm1-1': ['Run Rate: Three motions: sales-led, product-led and partner-led (gm1-1)', RR + '#lesson-gm1-1'],
+  'rr-gm1-3': ['Run Rate: Which motion fits: price, buyer, complexity and time to value (gm1-3)', RR + '#lesson-gm1-3'],
+  'dd-sst1-1': ['Due Diligence: Building scenarios that matter to the strategy (sst1-1)', DD + '#lesson-sst1-1'],
+  'dd-sst1-4': ['Due Diligence: Using scenarios to test appetite and capital (sst1-4)', DD + '#lesson-sst1-4'],
+  'bs-mar1-1': ['Bench Strength: People due diligence (mar1-1)', BS + '#lesson-mar1-1'],
+  'bs-mar1-3': ['Bench Strength: Integrating cultures, pay and benefits (mar1-3)', BS + '#lesson-mar1-3']
 };
 Object.defineProperty(module.exports, 'BASES', { value: { DR, GC, RR, NS, DD, BS, TP, BR }, enumerable: false });

@@ -29,6 +29,13 @@ General management study app: the CEO, President and General Manager chair, with
 - Links added to `content/outside.js`: Bench Strength bcc1-1..3, ogd1-4; Blast Radius bd-4..6; Due Diligence crc1-2, orr1-2, orr1-5; Throughput coo1-3; Going Concern `#deck-ma` (management accounting; mergers stay on `#deck-deals`).
 - Blind check record: `docs/blind-check-phase2.md`.
 
+## Content (Phase 3a, Draft): the Chief Strategy Officer lane
+- Outline: `claude/corner-office-phase3-proposal.md` (approved Nov 30: ten decks, CXN-2 with two checkpoints, 3a then 3b).
+- Decks: `content/cmk1.js` competitive and market analysis for executives; `scn1.js` scenarios and strategic options; `pcd1.js` portfolio strategy and corporate development (not legal advice on spin-offs and merger review); `exe1.js` strategy execution and OKRs; `cso1.js` the Chief Strategy Officer chair. Sections `chief-strategy-officer-markets`, `-scenarios`, `-portfolio`, `-execution`, `-chair`.
+- Numbers: `math/num/cmk1` (market sizing) and `math/num/scn1` (a staged bet), each with a Python twin.
+- Links added to `content/outside.js`: Run Rate gm1-1, gm1-3; Due Diligence sst1-1, sst1-4; Bench Strength mar1-1, mar1-3; Going Concern `#deck-micro`.
+- Blind check record: `docs/blind-check-phase3a.md`.
+
 ## Build and test
 ```sh
 node build.js        # build/index.html
