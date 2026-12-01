@@ -118,6 +118,8 @@ function ok(c, m) { if (c) pass++; else { fails.push(m); console.log('FAIL', m);
     await playPlan(page, REF('growAll').plan); await fit(page, tag + ' capital debrief, a plan that breaks the limit');
     await go(page, '#run-cxn-1', '.wq'); await fit(page, tag + ' capital plan over the limit');
     await go(page, '#lane-chief-transformation-officer', '.secrow'); await fit(page, tag + ' Chief Transformation Officer lane');
+    for (const p of BANK.craft) { await page.goto(URL + '#packet-' + p.id.toLowerCase()); await page.waitForTimeout(150); await fit(page, tag + ' packet ' + p.id); }
+    for (const r of BANK.roleplays) { await page.goto(URL + '#rp-' + r.id.toLowerCase()); await page.waitForTimeout(150); await fit(page, tag + ' role-play ' + r.id); }
     await go(page, '#run-cxn-2', '#tx2-h'); await fit(page, tag + ' transformation plan');
     await playTx(page, TREF('best').plan); await fit(page, tag + ' transformation debrief');
     await playTx(page, TREF('all').plan); await fit(page, tag + ' transformation debrief, a plan over a cap');
@@ -153,7 +155,7 @@ function ok(c, m) { if (c) pass++; else { fails.push(m); console.log('FAIL', m);
     ok(await page.locator('.planrow').count() === (BANK.planned['chief-executive-officer'] || []).length, 'planned topics listed (' + (BANK.planned['chief-executive-officer'] || []).length + ')');
     const secIds = l => (BANK.sections[l] || []).map(x => l + '-' + x.id).join();
     ok((await page.locator('.secrow[id]').evaluateAll(r => r.map(x => x.id))).join() === secIds('chief-executive-officer') && secIds('chief-executive-officer').split(',').includes('chief-executive-officer-capital-sim'), 'CEO sections and ids: ' + secIds('chief-executive-officer'));
-    ok(BANK.decks.length === 0 || secIds('chief-executive-officer') === ['first-90-days','capital-sim','direction','capital','executive-team','board','pnl','investors'].map(x => 'chief-executive-officer-' + x).join(), 'with the decks placed, the CEO lane holds the first 90 days deck, the sim and the six phase 2 decks in order');
+    ok(BANK.decks.length === 0 || secIds('chief-executive-officer') === ['first-90-days','capital-sim','direction','capital','executive-team','board','pnl','investors','cases','role-plays'].map(x => 'chief-executive-officer-' + x).join(), 'with the decks placed, the CEO lane holds the first 90 days deck, the sim and the six phase 2 decks in order');
     ok(await page.locator('a.itemrow[href="#run-cxn-1"]').count() === 1, 'the lane lists the capital allocation sim');
     ok(await page.locator('.planrow .soon').evaluateAll(r => r.every(x => !/Phase 1$/.test(x.textContent))), 'no Phase 1 row left in Planned');
     for (const d of BANK.decks) ok(await page.locator('a.itemrow[href="#deck-' + d.id + '"]').count() === (d.lane === 'chief-executive-officer' ? 1 : 0), 'the lane lists the decks of its own lane (' + d.id + ')');
@@ -188,14 +190,23 @@ function ok(c, m) { if (c) pass++; else { fails.push(m); console.log('FAIL', m);
     await act(page, 'home'); await page.waitForSelector('.lanebtn');
     ok(/last visited/.test(await page.locator('.lanebtn[data-id="chief-executive-officer"]').textContent()), 'home marks the last lane');
     ok(/Saved on this device/.test(await page.locator('#prefs-saved').textContent()), 'save line without Claude');
-    ok(BANK.craft.length === 0 && BANK.runs.length === 0 && BANK.roleplays.length === 0, 'Phase 1: no Craft packets or role-plays yet');
+    ok(BANK.craft.map(p => p.id).join() === 'CX-1,CX-2,CX-3,CX-4,CX-5,CX-6' && BANK.roleplays.map(r => r.id).join() === 'CXL-1,CXL-2,CXL-3,CXL-4,CXL-5' && BANK.runs.length === 0, 'Phase 4a: packets CX-1..6 and role-plays CXL-1..5');
+    const where = { 'chief-executive-officer': [['CX-1', 'CX-6'], ['CXL-1', 'CXL-2', 'CXL-4']], 'chief-strategy-officer': [['CX-2', 'CX-3'], ['CXL-3']], 'chief-transformation-officer': [['CX-4', 'CX-5'], ['CXL-5']] };
+    for (const ln in where) {
+      await go(page, '#lane-' + ln, '.secrow');
+      const rows = async sec => (await page.locator('#' + ln + '-' + sec + ' a.itemrow').evaluateAll(a => a.map(x => x.getAttribute('href')))).join();
+      ok(await rows('cases') === where[ln][0].map(id => '#packet-' + id.toLowerCase()).join(), ln + ' lists its Craft packets ' + await rows('cases'));
+      ok(await rows('role-plays') === where[ln][1].map(id => '#rp-' + id.toLowerCase()).join(), ln + ' lists its role-plays ' + await rows('role-plays'));
+    }
+    for (const p of BANK.craft) { await page.goto(URL + '#packet-' + p.id.toLowerCase()); await page.waitForTimeout(250); ok((await page.locator('main').textContent()).indexOf(p.title) !== -1 && !BARE(await page.locator('main').textContent()), 'packet route opens ' + p.id + ', no bare acronym'); }
+    for (const r of BANK.roleplays) { await page.goto(URL + '#rp-' + r.id.toLowerCase()); await page.waitForTimeout(250); ok((await page.locator('main').textContent()).indexOf(r.title) !== -1 && !BARE(await page.locator('main').textContent()), 'role-play route opens ' + r.id + ', no bare acronym'); }
     await go(page, '#lane-chief-strategy-officer', '.secrow');
     ok((await page.locator('.secrow[id]').evaluateAll(r => r.map(x => x.id))).join() === secIds('chief-strategy-officer'), 'Chief Strategy Officer sections and ids: ' + (secIds('chief-strategy-officer') || 'none until the deck is placed'));
-    ok(BANK.decks.length === 0 || secIds('chief-strategy-officer') === ['strategy-process','markets','scenarios','portfolio','execution','chair'].map(x => 'chief-strategy-officer-' + x).join(), 'with the decks placed, the Chief Strategy Officer lane holds stp1 and the five Phase 3a decks in order');
+    ok(BANK.decks.length === 0 || secIds('chief-strategy-officer') === ['strategy-process','markets','scenarios','portfolio','execution','chair','cases','role-plays'].map(x => 'chief-strategy-officer-' + x).join(), 'with the decks placed, the Chief Strategy Officer lane holds stp1 and the five Phase 3a decks in order');
     ok(!BARE(await page.locator('main').textContent()), 'no bare colliding acronyms on the Chief Strategy Officer lane');
     await go(page, '#lane-chief-transformation-officer', '.secrow');
     ok((await page.locator('.secrow[id]').evaluateAll(r => r.map(x => x.id))).join() === secIds('chief-transformation-officer'), 'Chief Transformation Officer sections and ids: ' + secIds('chief-transformation-officer'));
-    ok(secIds('chief-transformation-officer') === ['office','value','value-sim','cost','turnaround','chair'].map(x => 'chief-transformation-officer-' + x).join(), 'the Chief Transformation Officer lane holds the five Phase 3b decks and CXN-2 in order');
+    ok(secIds('chief-transformation-officer') === ['office','value','value-sim','cost','turnaround','chair','cases','role-plays'].map(x => 'chief-transformation-officer-' + x).join(), 'the Chief Transformation Officer lane holds the five Phase 3b decks and CXN-2 in order');
     ok(!BARE(await page.locator('main').textContent()), 'no bare colliding acronyms on the Chief Transformation Officer lane');
     ok(BANK.kitVersion === 'v0.2.3', 'study-kit pinned to v0.2.3');
     ok(BANK.prefix.craft === 'CX' && BANK.prefix.run === 'CXN' && BANK.prefix.rp === 'CXL', 'id prefixes CX, CXN, CXL');

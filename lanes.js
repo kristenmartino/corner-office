@@ -34,7 +34,10 @@ module.exports = {
       { id: 'executive-team', title: 'Building and running the executive team', kind: 'Deck', deck: 'xtm1', phase: 2 },
       { id: 'board', title: 'The CEO and the board', kind: 'Deck', deck: 'cbd1', phase: 2 },
       { id: 'pnl', title: 'Running a P&L as a general manager', kind: 'Deck', deck: 'pnl1', phase: 2 },
-      { id: 'investors', title: 'Investors, stakeholders and crises', kind: 'Deck', deck: 'ivc1', phase: 2 }
+      { id: 'investors', title: 'Investors, stakeholders and crises', kind: 'Deck', deck: 'ivc1', phase: 2 },
+      // Phase 4a (Phase 4 outline approved Dec 1): this lane's Craft packets and role-plays.
+      { id: 'cases', title: 'Craft packets', kind: 'Craft packets', phase: 4 },
+      { id: 'role-plays', title: 'Role-plays', kind: 'Role-plays', phase: 4 }
     ],
     'chief-strategy-officer': [
       { id: 'strategy-process', title: 'The strategy process', kind: 'Deck', deck: 'stp1', phase: 1 },
@@ -43,7 +46,10 @@ module.exports = {
       { id: 'scenarios', title: 'Scenarios and strategic options', kind: 'Deck', deck: 'scn1', phase: 3 },
       { id: 'portfolio', title: 'Portfolio strategy and corporate development', kind: 'Deck', deck: 'pcd1', phase: 3 },
       { id: 'execution', title: 'Strategy execution and OKRs', kind: 'Deck', deck: 'exe1', phase: 3 },
-      { id: 'chair', title: 'The Chief Strategy Officer chair', kind: 'Deck', deck: 'cso1', phase: 3 }
+      { id: 'chair', title: 'The Chief Strategy Officer chair', kind: 'Deck', deck: 'cso1', phase: 3 },
+      // Phase 4a (Phase 4 outline approved Dec 1): this lane's Craft packets and role-plays.
+      { id: 'cases', title: 'Craft packets', kind: 'Craft packets', phase: 4 },
+      { id: 'role-plays', title: 'Role-plays', kind: 'Role-plays', phase: 4 }
     ],
     'chief-transformation-officer': [
       // Phase 3b (same approved outline).
@@ -52,7 +58,10 @@ module.exports = {
       { id: 'value-sim', title: 'Transformation value tracking', kind: 'Simulation', route: '#run-cxn-2', phase: 3 },
       { id: 'cost', title: 'Cost transformation', kind: 'Deck', deck: 'ctf1', phase: 3 },
       { id: 'turnaround', title: 'Turnarounds', kind: 'Deck', deck: 'trn1', phase: 3 },
-      { id: 'chair', title: 'The Chief Transformation Officer chair', kind: 'Deck', deck: 'xto1', phase: 3 }
+      { id: 'chair', title: 'The Chief Transformation Officer chair', kind: 'Deck', deck: 'xto1', phase: 3 },
+      // Phase 4a (Phase 4 outline approved Dec 1): this lane's Craft packets and role-plays.
+      { id: 'cases', title: 'Craft packets', kind: 'Craft packets', phase: 4 },
+      { id: 'role-plays', title: 'Role-plays', kind: 'Role-plays', phase: 4 }
     ]
   },
   // Planned topics shown on a lane screen until they are built. Text only: no link ids. From the plan's lanes and phases

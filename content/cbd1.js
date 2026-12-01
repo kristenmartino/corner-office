@@ -73,7 +73,7 @@ module.exports = {
       options: ['The CEO, who serves as chair', 'The independent directors', 'The largest shareholder on record', 'The general counsel and the secretary'], answer: 1,
       why: 'The principles say the independent directors choose the lead director.',
       whyNot: { 0: 'A lead director chosen by the CEO would defeat the purpose of the role.', 2: 'Shareholders elect directors; the lead director is chosen by the independents.', 3: 'Officers of the company do not choose board leaders.' } },
-    { id: 'CBD1-05', lesson: 'cbd1-2', level: 'Apply', stem: 'Larkfield\'s CEO also chairs the board. Which task belongs to the lead director under Business Roundtable\'s principles?',
+    { id: 'CBD1-05', lesson: 'cbd1-2', level: 'Apply', stem: 'At a company whose CEO also chairs the board, which task belongs to the lead director under Business Roundtable\'s principles?',
       options: ['Setting the CEO\'s operating budget each year', 'Running the weekly executive team meeting', 'Approving each acquisition below the board threshold', 'Reviewing and approving board agendas and materials'], answer: 3,
       why: 'The lead director typically reviews and approves board agendas and materials, and calls and chairs executive sessions.',
       whyNot: { 0: 'The budget is management\'s, approved by the full board.', 1: 'The executive team belongs to the CEO.', 2: 'Decisions below the threshold are delegated to management.' } },
