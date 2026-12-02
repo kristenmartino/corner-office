@@ -66,15 +66,14 @@ module.exports = {
     // Phase 4b (Phase 4 outline approved Dec 1, decision 3A): ten original multi-step director cases about Larkfield's board,
     // two per NACD competency group, with untimed practice and a timed run at NACD's pace. Content in content/cases/*.js.
     'boardroom': [
-      { id: 'director-cases', title: 'Director cases', kind: 'Director cases', route: '#cases-boardroom', phase: 4 }
+      { id: 'director-cases', title: 'Director cases', kind: 'Director cases', route: '#cases-boardroom', phase: 4 },
+      // Phase 4c (outline approved Dec 1, claude/corner-office-phase4c-proposal.md): the capstone sim CXN-3.
+      { id: 'capstone-sim', title: 'Boardroom capstone: eight quarters as CEO', kind: 'Simulation', route: '#run-cxn-3', phase: 4 }
     ]
   },
   // Planned topics shown on a lane screen until they are built. Text only: no link ids. From the plan's lanes and phases
   // (Read, claude/general-management-app-plan.md).
   planned: {
-    'boardroom': [
-      { title: 'Boardroom capstone: eight quarters as CEO', kind: 'Simulation', phase: 4 }
-    ]
   },
   exam: {}
 };
